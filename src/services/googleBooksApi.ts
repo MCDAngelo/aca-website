@@ -1,4 +1,4 @@
-import { Book } from '../types';
+import { MediaItem } from '../types';
 import { logger } from '../utils/logger';
 
 const API_KEY = process.env.REACT_APP_GOOGLE_BOOKS_API_KEY;
@@ -37,11 +37,11 @@ export const searchBooks = async (query: string): Promise<GoogleBookItem[]> => {
     const response = await fetch(
       `${BASE_URL}?q=${encodeURIComponent(query)}&key=${API_KEY}`
     );
-    
+
     if (!response.ok) {
       throw new Error(`Google Books API error: ${response.status}`);
     }
-    
+
     const data = await response.json() as GoogleBooksResponse;
     return data.items || [];
   } catch (error) {
@@ -56,11 +56,11 @@ export const searchBooks = async (query: string): Promise<GoogleBookItem[]> => {
 export const getBookById = async (id: string): Promise<GoogleBookItem | null> => {
   try {
     const response = await fetch(`${BASE_URL}/${id}?key=${API_KEY}`);
-    
+
     if (!response.ok) {
       throw new Error(`Google Books API error: ${response.status}`);
     }
-    
+
     return await response.json() as GoogleBookItem;
   } catch (error) {
     logger.error('Error getting book by ID:', error);
@@ -69,26 +69,29 @@ export const getBookById = async (id: string): Promise<GoogleBookItem | null> =>
 };
 
 /**
- * Convert a Google Books item to our Book type
+ * Convert a Google Books item to a MediaItem (book type)
  */
-export const convertGoogleBookToBook = (googleBook: GoogleBookItem): Partial<Book> => {
+export const convertGoogleBookToBook = (googleBook: GoogleBookItem): Partial<MediaItem> => {
   const isbn = googleBook.volumeInfo.industryIdentifiers?.find(
     id => id.type === 'ISBN_13' || id.type === 'ISBN_10'
   )?.identifier;
-  
-  const publicationYear = googleBook.volumeInfo.publishedDate 
+
+  const releaseYear = googleBook.volumeInfo.publishedDate
     ? parseInt(googleBook.volumeInfo.publishedDate.substring(0, 4))
     : undefined;
-  
+
   return {
+    media_type: 'book',
     title: googleBook.volumeInfo.title,
-    author: googleBook.volumeInfo.authors?.join(', ') || 'Unknown',
-    publication_year: publicationYear,
+    creator: googleBook.volumeInfo.authors?.join(', ') || 'Unknown',
+    release_year: releaseYear,
     cover_image: googleBook.volumeInfo.imageLinks?.thumbnail,
-    isbn: isbn,
-    google_books_id: googleBook.id,
+    external_id: googleBook.id,
     description: googleBook.volumeInfo.description,
-    page_count: googleBook.volumeInfo.pageCount,
-    categories: googleBook.volumeInfo.categories
+    metadata: {
+      isbn,
+      page_count: googleBook.volumeInfo.pageCount,
+      categories: googleBook.volumeInfo.categories,
+    },
   };
-}; 
+};

@@ -1,16 +1,66 @@
-export interface Book {
-  id: string;
-  title: string;
-  author: string;
-  publication_year?: number;
-  cover_image?: string;
+// ─── Media item types ───────────────────────────────────────────────────────
+
+export type MediaType = 'book' | 'film_tv' | 'music' | 'podcast' | 'generic';
+
+export interface BookMetadata {
   isbn?: string;
-  google_books_id?: string;
-  description?: string;
   page_count?: number;
   categories?: string[];
+}
+
+export interface FilmMetadata {
+  tmdb_id?: string;
+  tmdb_type?: 'movie' | 'tv';
+  runtime?: number;
+  genres?: string[];
+}
+
+export interface MusicMetadata {
+  spotify_id?: string;
+  spotify_type?: 'track' | 'album' | 'playlist';
+  artists?: string[];
+}
+
+export interface PodcastMetadata {
+  itunes_id?: string;
+  feed_url?: string;
+}
+
+export type ItemMetadata =
+  | BookMetadata
+  | FilmMetadata
+  | MusicMetadata
+  | PodcastMetadata
+  | Record<string, never>;
+
+export interface MediaItem {
+  id: string;
+  media_type: MediaType;
+  title: string;
+  creator?: string;
+  cover_image?: string;
+  description?: string;
+  release_year?: number;
+  external_url?: string;
+  external_id?: string;
+  metadata?: ItemMetadata;
   created_at: string;
 }
+
+// Type guards
+export const isBookMetadata = (m: ItemMetadata | undefined): m is BookMetadata =>
+  !!m && ('isbn' in m || 'page_count' in m || 'categories' in m);
+
+export const isFilmMetadata = (m: ItemMetadata | undefined): m is FilmMetadata =>
+  !!m && ('tmdb_id' in m || 'tmdb_type' in m);
+
+export const isMusicMetadata = (m: ItemMetadata | undefined): m is MusicMetadata =>
+  !!m && ('spotify_id' in m || 'spotify_type' in m);
+
+export const isPodcastMetadata = (m: ItemMetadata | undefined): m is PodcastMetadata =>
+  !!m && ('itunes_id' in m || 'feed_url' in m);
+
+// ─── Other types (unchanged) ─────────────────────────────────────────────────
 
 export interface FamilyMember {
   id: string;
@@ -30,14 +80,14 @@ export interface Year {
 
 export interface Recommendation {
   id: string;
-  book_id: string;
+  media_item_id: string;
   family_member_id: string;
   year_id: string;
   notes?: string;
   rating?: number;
   created_at: string;
   updated_at?: string;
-  book?: Book;
+  media_item?: MediaItem;
   family_member?: FamilyMember;
   year?: Year;
 }
@@ -51,4 +101,4 @@ export interface User {
   family_member_id?: string;
   created_at: string;
   family_member?: FamilyMember;
-} 
+}
