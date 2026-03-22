@@ -3,7 +3,7 @@ import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import Button from '../components/Button';
 import { useQuery } from '@tanstack/react-query';
-import { getFamilyMembers, getYears, getBooks, getRecommendations } from '../services/supabaseService';
+import { getFamilyMembers, getYears, getMediaItems, getRecommendations } from '../services/supabaseService';
 import { showInfo } from '../utils/errorHandler';
 
 const AdminPage: React.FC = () => {
@@ -31,9 +31,9 @@ const AdminPage: React.FC = () => {
     enabled: !!user && isAdmin,
   });
 
-  const { data: books = [], isLoading: booksLoading } = useQuery({
-    queryKey: ['books'],
-    queryFn: getBooks,
+  const { data: mediaItems = [], isLoading: mediaItemsLoading } = useQuery({
+    queryKey: ['media_items'],
+    queryFn: () => getMediaItems(),
     enabled: !!user && isAdmin,
   });
 
@@ -43,7 +43,7 @@ const AdminPage: React.FC = () => {
     enabled: !!user && isAdmin,
   });
 
-  const isLoading = authLoading || (user && isAdmin && (membersLoading || yearsLoading || booksLoading || recommendationsLoading));
+  const isLoading = authLoading || (user && isAdmin && (membersLoading || yearsLoading || mediaItemsLoading || recommendationsLoading));
 
   // Show loading only while auth is loading or data is loading for confirmed admin
   if (authLoading) {
@@ -76,7 +76,7 @@ const AdminPage: React.FC = () => {
   }
 
   // Admin data is still loading
-  if (membersLoading || yearsLoading || booksLoading || recommendationsLoading) {
+  if (membersLoading || yearsLoading || mediaItemsLoading || recommendationsLoading) {
     return (
       <div className="flex justify-center items-center h-64">
         <div className="text-center">
@@ -89,12 +89,12 @@ const AdminPage: React.FC = () => {
 
   const adminItems = [
     {
-      title: 'Manage Books',
-      count: books.length,
-      description: 'Add, edit, or remove books from the collection',
+      title: 'Manage Collection',
+      count: mediaItems.length,
+      description: 'Add, edit, or remove items from the collection',
       actions: [
-        { label: 'View All', href: '/books' },
-        { label: 'Add New', href: '/books/new' },
+        { label: 'View All', href: '/collection' },
+        { label: 'Add New', href: '/media/new' },
       ],
     },
     {
@@ -172,8 +172,8 @@ const AdminPage: React.FC = () => {
         <h2 className="text-xl font-bold text-gray-800 mb-4">Quick Stats</h2>
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
           <div className="text-center">
-            <div className="text-3xl font-bold text-blue-600">{books.length}</div>
-            <div className="text-sm text-gray-600">Books</div>
+            <div className="text-3xl font-bold text-blue-600">{mediaItems.length}</div>
+            <div className="text-sm text-gray-600">Collection Items</div>
           </div>
           <div className="text-center">
             <div className="text-3xl font-bold text-green-600">{years.length}</div>

@@ -66,9 +66,9 @@ const HomePage: React.FC = () => {
                 <Link to="/years">
                   <Button className="px-6 py-3 text-base">Browse by Year</Button>
                 </Link>
-                <Link to="/books">
+                <Link to="/collection">
                   <Button variant="outline" className="px-6 py-3 text-base border-library-cream/70 text-library-cream hover:bg-library-cream hover:text-library-brown transition-colors">
-                    View All Books
+                    View Collection
                   </Button>
                 </Link>
               </>
@@ -113,18 +113,18 @@ const HomePage: React.FC = () => {
                   >
                     <div className="flex flex-col md:flex-row">
                       <div className="w-full md:w-1/5 flex justify-center mb-4 md:mb-0">
-                        <img 
-                          src={recommendation.book?.cover_image || 'https://via.placeholder.com/128x192?text=No+Cover'}
-                          alt={`${recommendation.book?.title} cover`}
+                        <img
+                          src={recommendation.media_item?.cover_image || 'https://via.placeholder.com/128x192?text=No+Cover'}
+                          alt={`${recommendation.media_item?.title} cover`}
                           className="h-36 object-contain rounded shadow-md"
                         />
                       </div>
                       <div className="w-full md:w-4/5 md:pl-6">
                         <h3 className="font-serif text-xl text-library-brown">
-                          {recommendation.book?.title}
+                          {recommendation.media_item?.title}
                         </h3>
                         <p className="text-library-wood mb-2">
-                          By {recommendation.book?.author}
+                          By {recommendation.media_item?.creator}
                         </p>
                         <p className="text-library-saddle mb-3">
                           Recommended by {recommendation.family_member?.name} ({recommendation.year?.academic_year})
@@ -134,8 +134,8 @@ const HomePage: React.FC = () => {
                             "{recommendation.notes}"
                           </p>
                         )}
-                        <Link 
-                          to={`/books/${recommendation.book_id}`}
+                        <Link
+                          to={`/media/${recommendation.media_item_id}`}
                           className="text-library-teal hover:text-library-saddle transition-colors"
                         >
                           View details →

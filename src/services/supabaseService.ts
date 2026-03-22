@@ -1,12 +1,10 @@
 import { supabase } from '../supabase';
-import { Book, FamilyMember, Year, Recommendation } from '../types';
+import { MediaItem, FamilyMember, Year, Recommendation } from '../types';
 
-// Auth services
+// ─── Auth ────────────────────────────────────────────────────────────────────
+
 export const signInWithGoogle = async () => {
-  const { data, error } = await supabase.auth.signInWithOAuth({
-    provider: 'google',
-  });
-  
+  const { data, error } = await supabase.auth.signInWithOAuth({ provider: 'google' });
   if (error) throw error;
   return data;
 };
@@ -19,73 +17,67 @@ export const signOut = async () => {
 export const getCurrentUser = async () => {
   const { data: session } = await supabase.auth.getSession();
   if (!session.session) return null;
-  
   const { data: user, error } = await supabase.auth.getUser();
   if (error) throw error;
   return user;
 };
 
-// Books services
-export const getBooks = async (): Promise<Book[]> => {
-  const { data, error } = await supabase
-    .from('books')
-    .select('*')
-    .order('title');
-    
+// ─── Media Items ─────────────────────────────────────────────────────────────
+
+export const getMediaItems = async (mediaType?: string): Promise<MediaItem[]> => {
+  let query = supabase.from('media_items').select('*').order('title');
+  if (mediaType) query = query.eq('media_type', mediaType);
+  const { data, error } = await query;
   if (error) throw error;
   return data || [];
 };
 
-export const getBookById = async (id: string): Promise<Book | null> => {
+export const getMediaItemById = async (id: string): Promise<MediaItem | null> => {
   const { data, error } = await supabase
-    .from('books')
+    .from('media_items')
     .select('*')
     .eq('id', id)
     .single();
-    
   if (error) throw error;
   return data;
 };
 
-export const createBook = async (book: Partial<Book>): Promise<Book> => {
+export const createMediaItem = async (item: Partial<MediaItem>): Promise<MediaItem> => {
   const { data, error } = await supabase
-    .from('books')
-    .insert(book)
+    .from('media_items')
+    .insert(item)
     .select()
     .single();
-    
   if (error) throw error;
   return data;
 };
 
-export const updateBook = async (id: string, book: Partial<Book>): Promise<Book> => {
+export const updateMediaItem = async (
+  id: string,
+  item: Partial<MediaItem>
+): Promise<MediaItem> => {
   const { data, error } = await supabase
-    .from('books')
-    .update(book)
+    .from('media_items')
+    .update(item)
     .eq('id', id)
     .select()
     .single();
-    
   if (error) throw error;
   return data;
 };
 
-export const deleteBook = async (id: string): Promise<void> => {
-  const { error } = await supabase
-    .from('books')
-    .delete()
-    .eq('id', id);
-    
+export const deleteMediaItem = async (id: string): Promise<void> => {
+  const { error } = await supabase.from('media_items').delete().eq('id', id);
   if (error) throw error;
 };
 
-// Family members services
+// ─── Family Members ───────────────────────────────────────────────────────────
+
 export const getFamilyMembers = async (): Promise<FamilyMember[]> => {
   const { data, error } = await supabase
     .from('family_members')
     .select('*')
     .order('name');
-    
   if (error) throw error;
   return data || [];
 };
@@ -96,18 +88,17 @@ export const getFamilyMemberById = async (id: string): Promise<FamilyMember | nu
     .select('*')
     .eq('id', id)
     .single();
-    
   if (error) throw error;
   return data;
 };
 
-// Years services
+// ─── Years ────────────────────────────────────────────────────────────────────
+
 export const getYears = async (): Promise<Year[]> => {
   const { data, error } = await supabase
     .from('years')
     .select('*')
     .order('academic_year', { ascending: false });
-    
   if (error) throw error;
   return data || [];
 };
@@ -118,23 +109,24 @@ export const getActiveYear = async (): Promise<Year | null> => {
     .select('*')
     .eq('is_active', true)
     .single();
-    
   if (error) throw error;
   return data;
 };
 
-// Recommendations services
+// ─── Recommendations ─────────────────────────────────────────────────────────
+
+const RECOMMENDATION_SELECT = `
+  *,
+  media_item:media_items(*),
+  family_member:family_members(*),
+  year:years(*)
+`;
+
 export const getRecommendations = async (): Promise<Recommendation[]> => {
   const { data, error } = await supabase
     .from('recommendations')
-    .select(`
-      *,
-      book:books(*),
-      family_member:family_members(*),
-      year:years(*)
-    `)
+    .select(RECOMMENDATION_SELECT)
     .order('created_at', { ascending: false });
-    
   if (error) throw error;
   return data || [];
 };
@@ -142,57 +134,40 @@ export const getRecommendations = async (): Promise<Recommendation[]> => {
 export const getRecommendationsByYear = async (yearId: string): Promise<Recommendation[]> => {
   const { data, error } = await supabase
     .from('recommendations')
-    .select(`
-      *,
-      book:books(*),
-      family_member:family_members(*),
-      year:years(*)
-    `)
+    .select(RECOMMENDATION_SELECT)
     .eq('year_id', yearId)
     .order('created_at', { ascending: false });
-    
   if (error) throw error;
   return data || [];
 };
 
-export const createRecommendation = async (recommendation: Partial<Recommendation>): Promise<Recommendation> => {
+export const createRecommendation = async (
+  rec: Partial<Recommendation>
+): Promise<Recommendation> => {
   const { data, error } = await supabase
     .from('recommendations')
-    .insert(recommendation)
-    .select(`
-      *,
-      book:books(*),
-      family_member:family_members(*),
-      year:years(*)
-    `)
+    .insert(rec)
+    .select(RECOMMENDATION_SELECT)
     .single();
-    
   if (error) throw error;
   return data;
 };
 
-export const updateRecommendation = async (id: string, recommendation: Partial<Recommendation>): Promise<Recommendation> => {
+export const updateRecommendation = async (
+  id: string,
+  rec: Partial<Recommendation>
+): Promise<Recommendation> => {
   const { data, error } = await supabase
     .from('recommendations')
-    .update(recommendation)
+    .update(rec)
     .eq('id', id)
-    .select(`
-      *,
-      book:books(*),
-      family_member:family_members(*),
-      year:years(*)
-    `)
+    .select(RECOMMENDATION_SELECT)
     .single();
-    
   if (error) throw error;
   return data;
 };
 
 export const deleteRecommendation = async (id: string): Promise<void> => {
-  const { error } = await supabase
-    .from('recommendations')
-    .delete()
-    .eq('id', id);
-    
+  const { error } = await supabase.from('recommendations').delete().eq('id', id);
   if (error) throw error;
-}; 
+};
