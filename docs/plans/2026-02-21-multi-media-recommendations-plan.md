@@ -15,6 +15,48 @@
 
 ---
 
+## Progress
+
+**Branch:** `feature/multi-media-recommendations`
+**Worktree:** `.worktrees/multi-media-recommendations`
+
+### Completed
+
+- [x] **Task 1** — `database_migration_media_items.sql` created at project root. Run Phase A in Supabase SQL Editor first; Phase B (destructive) only after Task 15.
+- [x] **Task 2** — `src/types/index.ts` replaced: `Book` → `MediaItem` with typed metadata interfaces and type guards. `googleBooksApi.ts` updated: `convertGoogleBookToBook` now returns `Partial<MediaItem>` (maps `author→creator`, `publication_year→release_year`, book fields into `metadata`). All 6 type guard tests pass.
+- [x] **Task 3** — `src/services/supabaseService.ts` replaced: book CRUD removed, `media_items` CRUD added, recommendation queries join `media_items`. `AdminPage.tsx` and `HomePage.tsx` updated to use new field names. TypeScript upgraded from 4.9.5 → 5.9.3 (fixes pre-existing Zod v4 type errors).
+
+### Deviations from Original Plan
+
+1. **`googleBooksApi.ts` update added to Task 2** — the plan omitted updating this file; without the fix, Task 8's `MediaForm` would fail TypeScript because `convertGoogleBookToBook` returned `Partial<Book>` (incompatible with `Partial<MediaItem>[]`).
+2. **TypeScript upgraded to 5.9.3** — Zod v4 requires TS 5.0+; the project had TS 4.9.5, causing 353 pre-existing errors in `node_modules/zod/v4/`. Fixed as part of Task 3.
+3. **`AdminPage.tsx` and `HomePage.tsx` fixed in Task 3** — these non-legacy files had stale `getBooks`, `rec.book`, and `rec.book_id` references; fixed alongside the service layer update.
+
+### Next Steps (resume with `/superpowers:executing-plans`)
+
+- [ ] **Task 4** — Create `src/services/tmdbApi.ts` + tests
+- [ ] **Task 5** — Create `src/services/spotifyApi.ts` + tests
+- [ ] **Task 6** — Create `src/services/itunesApi.ts` + tests
+- [ ] **Task 7** — Create `src/components/MediaCard.tsx`
+- [ ] **Task 8** — Create `src/components/MediaForm.tsx`
+- [ ] **Task 9** — Create `src/pages/AddMediaPage.tsx` + `EditMediaPage.tsx`
+- [ ] **Task 10** — Create `src/pages/MediaPage.tsx` (collection with tabs)
+- [ ] **Task 11** — Create `src/pages/MediaDetailPage.tsx`
+- [ ] **Task 12** — Update `src/pages/YearDetailPage.tsx` (BookCard → MediaCard)
+- [ ] **Task 13** — Update `src/App.tsx` routes
+- [ ] **Task 14** — Update `src/components/Navbar.tsx` links + smoke test
+- [ ] **Task 15** — Delete legacy book files, run full test + build, run database Phase B
+
+### Required Environment Variables (add to `.env` before Task 14 smoke test)
+
+```
+REACT_APP_TMDB_API_KEY=        # https://www.themoviedb.org/settings/api
+REACT_APP_SPOTIFY_CLIENT_ID=   # https://developer.spotify.com/dashboard
+REACT_APP_SPOTIFY_CLIENT_SECRET=
+```
+
+---
+
 ## Task 1: Database Migration
 
 **Files:**
