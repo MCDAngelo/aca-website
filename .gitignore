@@ -40,3 +40,6 @@ Thumbs.db
 
 # Git worktrees
 .worktrees/
+
+# Old DB setup scripts — contain real family emails (repo is public)
+/sql/archive/
