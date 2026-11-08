@@ -4,15 +4,7 @@ import { MediaItem, MediaType } from '../types';
 import Button from './Button';
 import ImageUploader from './ImageUploader';
 import { uploadBookCover } from '../services/storageService';
-import { searchBooks, convertGoogleBookToBook } from '../services/googleBooksApi';
-import { searchTmdb, convertTmdbToMediaItem } from '../services/tmdbApi';
-import {
-  searchMusic,
-  convertItunesSongToMediaItem,
-  convertItunesAlbumToMediaItem,
-  searchPodcasts,
-  convertItunesPodcastToMediaItem,
-} from '../services/itunesApi';
+import { runSearch } from '../services/mediaSearch';
 import { logger } from '../utils/logger';
 import { SEARCH_CONFIG } from '../config/constants';
 
@@ -47,32 +39,6 @@ const CREATOR_LABEL: Record<MediaType, string> = {
   generic: 'Creator (optional)',
 };
 
-// Runs the search for the selected category and converts results to form values.
-const runSearch = async (
-  mediaType: MediaType,
-  term: string
-): Promise<Partial<MediaItem>[]> => {
-  switch (mediaType) {
-    case 'book':
-      return (await searchBooks(term))
-        .slice(0, SEARCH_CONFIG.MAX_GOOGLE_BOOKS_RESULTS)
-        .map(convertGoogleBookToBook);
-    case 'film_tv':
-      return (await searchTmdb(term)).slice(0, 5).map(convertTmdbToMediaItem);
-    case 'music': {
-      const { songs, albums } = await searchMusic(term);
-      return [
-        ...songs.slice(0, 3).map(convertItunesSongToMediaItem),
-        ...albums.slice(0, 3).map(convertItunesAlbumToMediaItem),
-      ];
-    }
-    case 'podcast':
-      return (await searchPodcasts(term)).slice(0, 5).map(convertItunesPodcastToMediaItem);
-    default:
-      return [];
-  }
-};
-
 const MediaForm: React.FC<MediaFormProps> = ({
   initialData = {},
   onSubmit,
@@ -97,6 +63,7 @@ const MediaForm: React.FC<MediaFormProps> = ({
     register,
     handleSubmit,
     setValue,
+    reset,
     watch,
     formState: { errors },
   } = useForm<FormData>({
@@ -143,15 +110,32 @@ const MediaForm: React.FC<MediaFormProps> = ({
     };
   }, [searchTerm, mediaType]);
 
+  const handleCategoryChange = (newType: MediaType) => {
+    if (newType === mediaType) return;
+    setMediaType(newType);
+    setSearchTerm('');
+    setSearchResults([]);
+    reset({
+      title: '',
+      creator: '',
+      cover_image: '',
+      description: '',
+      release_year: undefined,
+      external_url: '',
+    });
+    setPendingMetadata({});
+    setPendingExternalId('');
+  };
+
   const fillFromResult = (result: Partial<MediaItem>) => {
-    if (result.title) setValue('title', result.title);
-    if (result.creator) setValue('creator', result.creator);
-    if (result.cover_image) setValue('cover_image', result.cover_image);
-    if (result.description) setValue('description', result.description);
-    if (result.release_year) setValue('release_year', result.release_year);
-    if (result.external_url) setValue('external_url', result.external_url);
-    if (result.metadata) setPendingMetadata(result.metadata);
-    if (result.external_id) setPendingExternalId(result.external_id);
+    setValue('title', result.title || '');
+    setValue('creator', result.creator || '');
+    setValue('cover_image', result.cover_image || '');
+    setValue('description', result.description || '');
+    setValue('release_year', result.release_year || undefined);
+    setValue('external_url', result.external_url || '');
+    setPendingMetadata(result.metadata ?? {});
+    setPendingExternalId(result.external_id ?? '');
     setSearchResults([]);
     setSearchTerm('');
   };
@@ -190,11 +174,7 @@ const MediaForm: React.FC<MediaFormProps> = ({
               <button
                 key={value}
                 type="button"
-                onClick={() => {
-                  setMediaType(value);
-                  setSearchResults([]);
-                  setSearchTerm('');
-                }}
+                onClick={() => handleCategoryChange(value)}
                 className={`px-4 py-2 rounded-full text-sm font-medium border transition-all ${
                   mediaType === value
                     ? 'bg-library-teal text-library-cream border-library-teal'
