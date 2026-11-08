@@ -180,6 +180,7 @@ const MediaDetailPage: React.FC = () => {
               )}
 
               <RecommendationPanel
+                key={item.id}
                 mediaItemId={item.id}
                 startOpen={searchParams.get('recommend') === '1'}
               />

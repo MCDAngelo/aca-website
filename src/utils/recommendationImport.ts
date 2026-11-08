@@ -55,6 +55,7 @@ const NON_TEXT = new RegExp('[^\\p{L}\\p{N}\\s]', 'gu');
 
 export function normaliseText(s: string | undefined): string {
   return (s ?? '')
+    .normalize('NFC')
     .toLowerCase()
     .trim()
     .replace(NON_TEXT, '')
@@ -149,7 +150,7 @@ export function checkImportRows(rows: ImportCsvRow[], ctx: ImportContext): Impor
         media_type: mediaType,
         title,
         creator,
-        external_url: clean(raw.link),
+        external_url: /^https?:\/\//i.test(clean(raw.link) ?? '') ? clean(raw.link) : undefined,
         ...(kind ? { kind } : {}),
       });
     }

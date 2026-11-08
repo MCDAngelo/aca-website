@@ -44,6 +44,10 @@ describe('normaliseText', () => {
     expect(normaliseText("  The  Hobbit!  ")).toBe('the hobbit');
     expect(normaliseText(undefined)).toBe('');
   });
+
+  it('treats decomposed and composed accents as equal', () => {
+    expect(normaliseText('Ame\u0301lie')).toBe(normaliseText('Am\u00e9lie'));
+  });
 });
 
 describe('parseImportCsv', () => {
@@ -152,5 +156,30 @@ describe('checkImportRows kind', () => {
   it('drops kind for book', () => {
     const r = checkImportRows([row({ title: 'Z', kind: 'Recipe' })], ctx());
     expect(r.newItems[0].kind).toBeUndefined();
+  });
+});
+
+describe('import hardening', () => {
+  it('matches a decomposed-accent title to an existing NFC item', () => {
+    const amelie = { id: 'i2', media_type: 'film_tv', title: 'Am\u00e9lie', created_at: '' } as MediaItem;
+    const r = checkImportRows(
+      [row({ category: 'film', title: 'Ame\u0301lie', creator: undefined })],
+      ctx({ items: [amelie] })
+    );
+    expect(r.rows[0].status).toBe('ready');
+  });
+
+  it('drops non-http(s) links', () => {
+    const r = checkImportRows(
+      [
+        // eslint-disable-next-line no-script-url
+        row({ title: 'Bad', link: 'javascript:alert(1)' }),
+        row({ title: 'Good', link: 'https://example.com/x' }),
+      ],
+      ctx()
+    );
+    const byTitle = Object.fromEntries(r.newItems.map((n) => [n.title, n]));
+    expect(byTitle.Bad.external_url).toBeUndefined();
+    expect(byTitle.Good.external_url).toBe('https://example.com/x');
   });
 });

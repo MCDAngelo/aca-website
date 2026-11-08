@@ -78,7 +78,7 @@ describe('lookupNewItems', () => {
     const sleep = jest.fn().mockResolvedValue(undefined);
     const onProgress = jest.fn();
     const result = await lookupNewItems(items, onProgress, sleep);
-    expect(sleep.mock.calls.map((c) => c[0])).toEqual([300, 3000]);
+    expect(sleep.mock.calls.map((c) => c[0])).toEqual([300, 6000]);
     expect(onProgress.mock.calls).toEqual([[1, 3], [2, 3], [3, 3]]);
     expect(Object.keys(result)).toEqual(['a', 'b', 'c']);
   });

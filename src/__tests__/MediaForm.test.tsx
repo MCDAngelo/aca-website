@@ -171,6 +171,27 @@ describe('MediaForm', () => {
     ).toBe('Recipe');
   });
 
+  it('edit submit keeps kind', async () => {
+    const onSubmit = jest.fn();
+    render(
+      <MediaForm
+        onSubmit={onSubmit}
+        isLoading={false}
+        initialData={{
+          id: 'x2',
+          media_type: 'generic',
+          title: 'Focaccia',
+          metadata: { kind: 'Recipe' },
+        }}
+      />
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Update' }));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalled());
+    expect(onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({ media_type: 'generic', metadata: { kind: 'Recipe' } })
+    );
+  });
+
   it('switching away from Other clears kind', () => {
     render(<MediaForm onSubmit={jest.fn()} isLoading={false} />);
     fireEvent.click(screen.getByRole('button', { name: 'Other' }));

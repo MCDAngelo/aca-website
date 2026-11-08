@@ -6,6 +6,9 @@
 -- 3. Replaces the "any family member can write" recommendation
 --    policies with "your own, or admin" policies
 --
+-- NOTE: If you ever re-run sql/2026-10-31-family-only-access.sql, re-run this
+-- script afterwards — that script restores the old any-member write policies.
+--
 -- Who can do what after this runs:
 --   Family members: read everything; add, edit and delete ONLY
 --                   their own recommendations

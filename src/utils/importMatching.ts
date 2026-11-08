@@ -1,11 +1,12 @@
 import { MediaItem, MediaType } from '../types';
 import { runSearch } from '../services/mediaSearch';
+import { logger } from './logger';
 import { normaliseText, PlannedNewItem } from './recommendationImport';
 
 export const LOOKUP_DELAY_MS: Record<MediaType, number> = {
   book: 300,
   film_tv: 300,
-  music: 3000,
+  music: 6000,
   podcast: 3000,
   generic: 0,
 };
@@ -31,7 +32,8 @@ export async function findBestMatch(
   try {
     const results = await runSearch(mediaType, `${title} ${creator ?? ''}`.trim());
     return results.find((c) => isConfidentMatch({ title, creator }, c)) ?? null;
-  } catch {
+  } catch (error) {
+    logger.warn('Import lookup failed; treating as no match', mediaType, title, error);
     return null;
   }
 }
