@@ -91,6 +91,7 @@ export interface Recommendation {
   media_item_id: string;
   family_member_id: string;
   year_id: string;
+  is_main_pick: boolean;
   notes?: string;
   rating?: number;
   created_at: string;

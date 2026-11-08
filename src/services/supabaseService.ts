@@ -122,6 +122,19 @@ const RECOMMENDATION_SELECT = `
   year:years(*)
 `;
 
+export class DuplicateRecommendationError extends Error {
+  constructor(message = 'Recommendation already exists for this item and year') {
+    super(message);
+    this.name = 'DuplicateRecommendationError';
+    Object.setPrototypeOf(this, DuplicateRecommendationError.prototype);
+  }
+}
+
+const UNIQUE_VIOLATION = '23505';
+
+const toRecommendationError = (error: { code?: string }) =>
+  error.code === UNIQUE_VIOLATION ? new DuplicateRecommendationError() : error;
+
 export const getRecommendations = async (): Promise<Recommendation[]> => {
   const { data, error } = await supabase
     .from('recommendations')
@@ -141,6 +154,24 @@ export const getRecommendationsByYear = async (yearId: string): Promise<Recommen
   return data || [];
 };
 
+export const getRecommendationsByMediaItem = async (
+  mediaItemId: string
+): Promise<Recommendation[]> => {
+  const { data, error } = await supabase
+    .from('recommendations')
+    .select(RECOMMENDATION_SELECT)
+    .eq('media_item_id', mediaItemId);
+  if (error) throw error;
+  return (data || []).sort((a: Recommendation, b: Recommendation) => {
+    const ay = a.year?.academic_year;
+    const by = b.year?.academic_year;
+    if (ay && by) return by.localeCompare(ay);
+    if (ay) return -1;
+    if (by) return 1;
+    return 0;
+  });
+};
+
 export const createRecommendation = async (
   rec: Partial<Recommendation>
 ): Promise<Recommendation> => {
@@ -149,8 +180,19 @@ export const createRecommendation = async (
     .insert(rec)
     .select(RECOMMENDATION_SELECT)
     .single();
-  if (error) throw error;
+  if (error) throw toRecommendationError(error);
   return data;
+};
+
+export const createRecommendations = async (
+  rows: Partial<Recommendation>[]
+): Promise<Recommendation[]> => {
+  const { data, error } = await supabase
+    .from('recommendations')
+    .insert(rows)
+    .select(RECOMMENDATION_SELECT);
+  if (error) throw error;
+  return data || [];
 };
 
 export const updateRecommendation = async (
@@ -163,7 +205,7 @@ export const updateRecommendation = async (
     .eq('id', id)
     .select(RECOMMENDATION_SELECT)
     .single();
-  if (error) throw error;
+  if (error) throw toRecommendationError(error);
   return data;
 };
 
