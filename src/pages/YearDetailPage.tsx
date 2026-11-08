@@ -4,6 +4,8 @@ import { useQuery } from '@tanstack/react-query';
 import { getRecommendationsByYear } from '../services/supabaseService';
 import MediaCard from '../components/MediaCard';
 import Button from '../components/Button';
+import PickBadge from '../components/PickBadge';
+import { groupRecommendationsByMember } from '../utils/recommendationGrouping';
 import { useAuth } from '../context/AuthContext';
 
 const YearDetailPage: React.FC = () => {
@@ -17,20 +19,7 @@ const YearDetailPage: React.FC = () => {
     enabled: !!id,
   });
 
-  // Group recommendations by family member
-  const recommendationsByMember = recommendations.reduce((acc, rec) => {
-    if (!rec.family_member) return acc;
-    
-    const memberId = rec.family_member.id;
-    if (!acc[memberId]) {
-      acc[memberId] = {
-        member: rec.family_member,
-        recommendations: [],
-      };
-    }
-    acc[memberId].recommendations.push(rec);
-    return acc;
-  }, {} as Record<string, { member: any; recommendations: any[] }>);
+  const recommendationsByMember = groupRecommendationsByMember(recommendations);
 
   return (
     <div>
@@ -49,7 +38,7 @@ const YearDetailPage: React.FC = () => {
           <div className="ml-auto">
             <Button
               variant="primary"
-              onClick={() => window.location.href = `/admin/recommendations/new?year=${id}`}
+              onClick={() => navigate('/collection')}
             >
               Add Recommendation
             </Button>
@@ -64,14 +53,17 @@ const YearDetailPage: React.FC = () => {
             <p className="text-gray-600">Loading recommendations...</p>
           </div>
         </div>
-      ) : Object.keys(recommendationsByMember).length > 0 ? (
+      ) : recommendationsByMember.length > 0 ? (
         <div className="space-y-10">
-          {Object.values(recommendationsByMember).map(({ member, recommendations }) => (
+          {recommendationsByMember.map(({ member, recommendations }) => (
             <div key={member.id} className="bg-white rounded-lg shadow-md p-6">
               <h2 className="text-xl font-bold text-gray-800 mb-4">{member.name}'s Recommendations</h2>
               <div className="space-y-6">
                 {recommendations.map((rec) => (
                   <div key={rec.id} className="border-t pt-4">
+                    <div className="mb-2">
+                      <PickBadge isMainPick={rec.is_main_pick} />
+                    </div>
                     {rec.media_item && <MediaCard item={rec.media_item} />}
                     {rec.notes && (
                       <div className="mt-4 bg-gray-50 p-4 rounded-md">
