@@ -124,6 +124,14 @@ const AdminPage: React.FC = () => {
       ],
       comingSoon: 'Manage via book detail pages for now',
     },
+    {
+      title: 'Import Recommendations',
+      count: 0,
+      description: 'Upload a CSV of past recommendations',
+      actions: [
+        { label: 'Import CSV', href: '/admin/import' },
+      ],
+    },
   ];
 
   return (

@@ -20,6 +20,7 @@ const YearsPage = React.lazy(() => import('./pages/YearsPage'));
 const YearDetailPage = React.lazy(() => import('./pages/YearDetailPage'));
 const LoginPage = React.lazy(() => import('./pages/LoginPage'));
 const AdminPage = React.lazy(() => import('./pages/AdminPage'));
+const AdminImportPage = React.lazy(() => import('./pages/AdminImportPage'));
 const SettingsPage = React.lazy(() => import('./pages/SettingsPage'));
 const PrivacyPage = React.lazy(() => import('./pages/PrivacyPage'));
 const TermsPage = React.lazy(() => import('./pages/TermsPage'));
@@ -86,6 +87,7 @@ const App: React.FC = () => {
                     <Route path="/years" element={<YearsPage />} />
                     <Route path="/years/:id" element={<YearDetailPage />} />
                     <Route path="/login" element={<LoginPage />} />
+                    <Route path="/admin/import" element={<AdminImportPage />} />
                     <Route path="/admin" element={<AdminPage />} />
                     <Route path="/settings" element={<SettingsPage />} />
                     <Route path="/privacy" element={<PrivacyPage />} />
