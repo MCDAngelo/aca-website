@@ -139,6 +139,21 @@ describe('runImport', () => {
   });
 });
 
+describe('runImport with plain-object Supabase errors', () => {
+  it('keeps the message when item creation rejects with a plain object', async () => {
+    mockCreateItem.mockRejectedValueOnce({ message: 'RLS denied', code: '42501' });
+    const s = await runImport({ rows: [row(1)], newItems: [planned] }, {}, {});
+    expect(s.errors).toEqual([{ rowNumber: 1, message: 'RLS denied' }]);
+  });
+
+  it('keeps the message when a row-by-row insert rejects with a plain object', async () => {
+    mockBatch.mockRejectedValue(new Error('batch'));
+    mockSingle.mockRejectedValueOnce({ message: 'FK violation', code: '23503' });
+    const s = await runImport({ rows: [row(1)], newItems: [planned] }, {}, {});
+    expect(s.errors).toEqual([{ rowNumber: 1, message: 'FK violation' }]);
+  });
+});
+
 describe('formatImportSummary', () => {
   it('formats the summary', () => {
     const e = { rowNumber: 1, message: 'a' };

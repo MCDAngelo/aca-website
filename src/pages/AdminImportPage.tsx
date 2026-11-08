@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../context/AuthContext';
@@ -46,6 +46,7 @@ const AdminImportPage: React.FC = () => {
   const [lookupsDone, setLookupsDone] = useState(false);
   const [importing, setImporting] = useState(false);
   const [summary, setSummary] = useState<ImportSummary | null>(null);
+  const runId = useRef(0);
 
   useEffect(() => {
     if (!authLoading && (!user || !familyMember)) {
@@ -79,6 +80,8 @@ const AdminImportPage: React.FC = () => {
 
   const handleFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    const run = ++runId.current;
+    const isStale = () => run !== runId.current;
     setCheck(null);
     setMatches({});
     setUseMatch({});
@@ -89,7 +92,10 @@ const AdminImportPage: React.FC = () => {
     if (!file) return;
 
     try {
-      const parsed = parseImportCsv(await file.text());
+      const text = await file.text();
+      e.target.value = '';
+      if (isStale()) return;
+      const parsed = parseImportCsv(text);
       if (parsed.error) {
         setParseError(parsed.error);
         return;
@@ -100,16 +106,19 @@ const AdminImportPage: React.FC = () => {
         getMediaItems(),
         getRecommendations(),
       ]);
+      if (isStale()) return;
       const result = checkImportRows(parsed.rows, { members, years, items, existingRecommendations });
       setCheck(result);
       setProgress({ done: 0, total: result.newItems.length });
-      const found = await lookupNewItems(result.newItems, (done, total) =>
-        setProgress({ done, total })
-      );
+      const found = await lookupNewItems(result.newItems, (done, total) => {
+        if (!isStale()) setProgress({ done, total });
+      });
+      if (isStale()) return;
       setMatches(found);
       setUseMatch(Object.fromEntries(Object.keys(found).map((k) => [k, true])));
       setLookupsDone(true);
     } catch (err) {
+      if (isStale()) return;
       handleError(err, 'Could not read the import file');
     }
   };

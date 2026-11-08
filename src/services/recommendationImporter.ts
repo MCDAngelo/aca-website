@@ -13,7 +13,11 @@ export interface ImportSummary {
   errors: { rowNumber: number; message: string }[];
 }
 
-const messageOf = (e: unknown): string => (e instanceof Error ? e.message : 'Unknown error');
+const messageOf = (e: unknown): string => {
+  if (e instanceof Error) return e.message;
+  const m = (e as { message?: unknown } | null | undefined)?.message;
+  return typeof m === 'string' && m ? m : 'Unknown error';
+};
 
 function buildItem(
   planned: PlannedNewItem,
