@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { BrowserRouter as Router, Routes, Route, Link } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Link, Navigate } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Toaster } from 'react-hot-toast';
 import { AuthProvider } from './context/AuthContext';
@@ -12,14 +12,14 @@ const queryClient = new QueryClient();
 
 // Import pages here (we'll create these next)
 const HomePage = React.lazy(() => import('./pages/HomePage'));
-const BooksPage = React.lazy(() => import('./pages/BooksPage'));
-const BookDetailPage = React.lazy(() => import('./pages/BookDetailPage'));
+const MediaPage = React.lazy(() => import('./pages/MediaPage'));
+const AddMediaPage = React.lazy(() => import('./pages/AddMediaPage'));
+const EditMediaPage = React.lazy(() => import('./pages/EditMediaPage'));
+const MediaDetailPage = React.lazy(() => import('./pages/MediaDetailPage'));
 const YearsPage = React.lazy(() => import('./pages/YearsPage'));
 const YearDetailPage = React.lazy(() => import('./pages/YearDetailPage'));
 const LoginPage = React.lazy(() => import('./pages/LoginPage'));
 const AdminPage = React.lazy(() => import('./pages/AdminPage'));
-const AddBookPage = React.lazy(() => import('./pages/AddBookPage'));
-const EditBookPage = React.lazy(() => import('./pages/EditBookPage'));
 const SettingsPage = React.lazy(() => import('./pages/SettingsPage'));
 const PrivacyPage = React.lazy(() => import('./pages/PrivacyPage'));
 const TermsPage = React.lazy(() => import('./pages/TermsPage'));
@@ -72,13 +72,15 @@ const App: React.FC = () => {
                   <Routes>
                     <Route path="/" element={<HomePage />} />
                     
-                    {/* Book routes - specifically ordered */}
-                    <Route path="/books" element={<BooksPage />} />
-                    <Route path="/books/new" element={<AddBookPage />} />
-                    <Route path="/books/edit/:id" element={<EditBookPage />} />
-                    
-                    {/* Dynamic ID route comes after all specific book routes */}
-                    <Route path="/books/:id" element={<BookDetailPage />} />
+                    {/* Collection routes */}
+                    <Route path="/collection" element={<MediaPage />} />
+                    <Route path="/media/new" element={<AddMediaPage />} />
+                    <Route path="/media/:id/edit" element={<EditMediaPage />} />
+                    <Route path="/media/:id" element={<MediaDetailPage />} />
+
+                    {/* Backward-compatibility redirects for old book URLs */}
+                    <Route path="/books" element={<Navigate to="/collection" replace />} />
+                    <Route path="/books/new" element={<Navigate to="/media/new" replace />} />
                     
                     {/* Other routes */}
                     <Route path="/years" element={<YearsPage />} />
