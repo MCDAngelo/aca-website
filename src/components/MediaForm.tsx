@@ -170,7 +170,10 @@ const MediaForm: React.FC<MediaFormProps> = ({
       metadata: pendingMetadata,
       external_id: pendingExternalId || undefined,
       external_url: data.external_url || undefined,
-      release_year: data.release_year || undefined,
+      release_year:
+        data.release_year === undefined || Number.isNaN(data.release_year)
+          ? undefined
+          : data.release_year,
     });
   };
 
@@ -290,6 +293,7 @@ const MediaForm: React.FC<MediaFormProps> = ({
           <input
             type="number"
             {...register('release_year', {
+              valueAsNumber: true,
               min: { value: 1000, message: 'Year must be after 1000' },
               max: {
                 value: new Date().getFullYear() + 1,
