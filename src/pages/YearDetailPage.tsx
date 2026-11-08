@@ -2,7 +2,7 @@ import React from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { getRecommendationsByYear } from '../services/supabaseService';
-import BookCard from '../components/BookCard';
+import MediaCard from '../components/MediaCard';
 import Button from '../components/Button';
 import { useAuth } from '../context/AuthContext';
 
@@ -72,7 +72,7 @@ const YearDetailPage: React.FC = () => {
               <div className="space-y-6">
                 {recommendations.map((rec) => (
                   <div key={rec.id} className="border-t pt-4">
-                    {rec.book && <BookCard book={rec.book} />}
+                    {rec.media_item && <MediaCard item={rec.media_item} />}
                     {rec.notes && (
                       <div className="mt-4 bg-gray-50 p-4 rounded-md">
                         <h3 className="font-semibold text-gray-700 mb-2">Notes:</h3>
