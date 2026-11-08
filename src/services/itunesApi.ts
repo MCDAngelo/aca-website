@@ -79,3 +79,38 @@ export const convertItunesAlbumToMediaItem = (album: ItunesAlbum): Partial<Media
     music_kind: 'album',
   },
 });
+
+export interface ItunesPodcast {
+  trackId: number;
+  trackName: string;
+  artistName: string;
+  artworkUrl600?: string;
+  description?: string;
+  feedUrl?: string;
+  collectionViewUrl?: string;
+}
+
+export const searchPodcasts = async (query: string): Promise<ItunesPodcast[]> => {
+  try {
+    return await searchItunes<ItunesPodcast>({ term: query, media: 'podcast', limit: '5' });
+  } catch (error) {
+    logger.error('iTunes podcast search error:', error);
+    return [];
+  }
+};
+
+export const convertItunesPodcastToMediaItem = (
+  podcast: ItunesPodcast
+): Partial<MediaItem> => ({
+  media_type: 'podcast',
+  title: podcast.trackName,
+  creator: podcast.artistName,
+  cover_image: podcast.artworkUrl600,
+  description: podcast.description,
+  external_url: podcast.collectionViewUrl,
+  external_id: String(podcast.trackId),
+  metadata: {
+    itunes_id: String(podcast.trackId),
+    feed_url: podcast.feedUrl,
+  },
+});

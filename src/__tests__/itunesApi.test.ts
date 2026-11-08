@@ -2,6 +2,7 @@ import {
   upscaleArtwork,
   convertItunesSongToMediaItem,
   convertItunesAlbumToMediaItem,
+  convertItunesPodcastToMediaItem,
 } from '../services/itunesApi';
 
 test('upscaleArtwork swaps the 100x100 size for 600x600', () => {
@@ -63,6 +64,37 @@ test('converters handle missing optional fields', () => {
     artistName: 'Someone',
   });
   expect(item.release_year).toBeUndefined();
+  expect(item.cover_image).toBeUndefined();
+  expect(item.external_url).toBeUndefined();
+});
+
+test('convertItunesPodcastToMediaItem maps all fields', () => {
+  const podcast = {
+    trackId: 794765968,
+    trackName: 'My Favorite Murder',
+    artistName: 'Karen Kilgariff and Georgia Hardstark',
+    artworkUrl600: 'https://artwork.example.com/600x600.jpg',
+    feedUrl: 'https://feed.example.com/myfavoritemurder.rss',
+    collectionViewUrl: 'https://podcasts.apple.com/us/podcast/id794765968',
+  };
+  const item = convertItunesPodcastToMediaItem(podcast);
+  expect(item.media_type).toBe('podcast');
+  expect(item.title).toBe('My Favorite Murder');
+  expect(item.creator).toBe('Karen Kilgariff and Georgia Hardstark');
+  expect(item.cover_image).toBe('https://artwork.example.com/600x600.jpg');
+  expect(item.external_url).toBe('https://podcasts.apple.com/us/podcast/id794765968');
+  expect(item.metadata).toMatchObject({
+    itunes_id: '794765968',
+    feed_url: 'https://feed.example.com/myfavoritemurder.rss',
+  });
+});
+
+test('convertItunesPodcastToMediaItem handles missing optional fields', () => {
+  const item = convertItunesPodcastToMediaItem({
+    trackId: 123,
+    trackName: 'Minimal Podcast',
+    artistName: 'Someone',
+  });
   expect(item.cover_image).toBeUndefined();
   expect(item.external_url).toBeUndefined();
 });
