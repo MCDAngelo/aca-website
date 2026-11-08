@@ -21,7 +21,7 @@ const AddMediaPage: React.FC = () => {
     onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: ['media_items'] });
       showSuccess('Added to collection!');
-      navigate(`/media/${data.id}`);
+      navigate(`/media/${data.id}?recommend=1`);
     },
     onError: (error) => handleError(error, 'Failed to add. Please try again.'),
   });

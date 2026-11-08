@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { getMediaItemById } from '../services/supabaseService';
 import Button from '../components/Button';
+import RecommendationPanel from '../components/RecommendationPanel';
 import { useAuth } from '../context/AuthContext';
 import { getPlaceholderColor } from '../utils/placeholderUtils';
 import {
@@ -16,6 +17,7 @@ import {
 const MediaDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const { user, familyMember } = useAuth();
   const [imageError, setImageError] = useState(false);
 
@@ -176,6 +178,11 @@ const MediaDetailPage: React.FC = () => {
                   <p className="text-gray-700 whitespace-pre-line">{item.description}</p>
                 </div>
               )}
+
+              <RecommendationPanel
+                mediaItemId={item.id}
+                startOpen={searchParams.get('recommend') === '1'}
+              />
 
               {item.external_url && (
                 <a
