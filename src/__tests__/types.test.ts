@@ -3,6 +3,7 @@ import {
   isFilmMetadata,
   isMusicMetadata,
   isPodcastMetadata,
+  isOtherMetadata,
 } from '../types';
 
 test('isBookMetadata returns true for book metadata', () => {
@@ -31,4 +32,16 @@ test('isBookMetadata returns false for film metadata', () => {
 
 test('isBookMetadata returns false for undefined', () => {
   expect(isBookMetadata(undefined)).toBe(false);
+});
+
+test('isOtherMetadata returns true for other metadata', () => {
+  expect(isOtherMetadata({ kind: 'Recipe' })).toBe(true);
+});
+
+test('isOtherMetadata returns false for music metadata', () => {
+  expect(isOtherMetadata({ music_kind: 'song' })).toBe(false);
+});
+
+test('isOtherMetadata returns false for undefined', () => {
+  expect(isOtherMetadata(undefined)).toBe(false);
 });

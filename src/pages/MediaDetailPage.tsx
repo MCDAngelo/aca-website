@@ -10,6 +10,7 @@ import {
   isFilmMetadata,
   isMusicMetadata,
   isPodcastMetadata,
+  isOtherMetadata,
 } from '../types';
 
 const MediaDetailPage: React.FC = () => {
@@ -120,6 +121,13 @@ const MediaDetailPage: React.FC = () => {
                       ))}
                     </div>
                   )}
+
+                {/* Other metadata */}
+                {isOtherMetadata(meta) && meta.kind && (
+                  <p className="text-sm text-gray-600">
+                    <span className="font-semibold">Kind:</span> {meta.kind}
+                  </p>
+                )}
 
                 {/* Film metadata */}
                 {isFilmMetadata(meta) && meta.tmdb_type && (

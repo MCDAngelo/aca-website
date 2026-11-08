@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useForm } from 'react-hook-form';
-import { MediaItem, MediaType } from '../types';
+import { MediaItem, MediaType, isOtherMetadata } from '../types';
 import Button from './Button';
 import ImageUploader from './ImageUploader';
 import { uploadBookCover } from '../services/storageService';
@@ -21,6 +21,7 @@ type FormData = {
   description: string;
   release_year?: number;
   external_url: string;
+  kind: string;
 };
 
 const MEDIA_TYPES: { value: MediaType; label: string }[] = [
@@ -28,7 +29,7 @@ const MEDIA_TYPES: { value: MediaType; label: string }[] = [
   { value: 'film_tv', label: 'Film / TV' },
   { value: 'music', label: 'Music' },
   { value: 'podcast', label: 'Podcast' },
-  { value: 'generic', label: 'Special' },
+  { value: 'generic', label: 'Other' },
 ];
 
 const CREATOR_LABEL: Record<MediaType, string> = {
@@ -74,6 +75,7 @@ const MediaForm: React.FC<MediaFormProps> = ({
       description: initialData.description || '',
       release_year: initialData.release_year,
       external_url: initialData.external_url || '',
+      kind: isOtherMetadata(initialData.metadata) ? initialData.metadata.kind || '' : '',
     },
   });
 
@@ -122,6 +124,7 @@ const MediaForm: React.FC<MediaFormProps> = ({
       description: '',
       release_year: undefined,
       external_url: '',
+      kind: '',
     });
     setPendingMetadata({});
     setPendingExternalId('');
@@ -147,11 +150,17 @@ const MediaForm: React.FC<MediaFormProps> = ({
     return imageUrl;
   };
 
-  const processSubmit = (data: FormData) => {
+  const processSubmit = ({ kind, ...data }: FormData) => {
+    const trimmedKind = kind.trim();
     onSubmit({
       ...data,
       media_type: mediaType,
-      metadata: pendingMetadata,
+      metadata:
+        mediaType === 'generic'
+          ? trimmedKind
+            ? { kind: trimmedKind }
+            : {}
+          : pendingMetadata,
       external_id: pendingExternalId || undefined,
       external_url: data.external_url || undefined,
       release_year:
@@ -286,6 +295,17 @@ const MediaForm: React.FC<MediaFormProps> = ({
             <p className="mt-1 text-sm text-red-600">{errors.release_year.message}</p>
           )}
         </div>
+
+        {mediaType === 'generic' && (
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Kind</label>
+            <input
+              {...register('kind')}
+              placeholder="e.g. Recipe, Substack, Article"
+              className="w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-library-teal"
+            />
+          </div>
+        )}
 
         {/* External URL shown for generic and music */}
         {(mediaType === 'generic' || mediaType === 'music') && (

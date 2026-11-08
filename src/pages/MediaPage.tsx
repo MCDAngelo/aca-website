@@ -13,7 +13,7 @@ const TABS: { label: string; value: MediaType | 'all' }[] = [
   { label: 'Films & TV', value: 'film_tv' },
   { label: 'Music', value: 'music' },
   { label: 'Podcasts', value: 'podcast' },
-  { label: 'Special', value: 'generic' },
+  { label: 'Other', value: 'generic' },
 ];
 
 const MediaPage: React.FC = () => {

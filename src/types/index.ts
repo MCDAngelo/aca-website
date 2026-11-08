@@ -26,11 +26,16 @@ export interface PodcastMetadata {
   feed_url?: string;
 }
 
+export interface OtherMetadata {
+  kind?: string;
+}
+
 export type ItemMetadata =
   | BookMetadata
   | FilmMetadata
   | MusicMetadata
   | PodcastMetadata
+  | OtherMetadata
   | Record<string, never>;
 
 export interface MediaItem {
@@ -59,6 +64,9 @@ export const isMusicMetadata = (m: ItemMetadata | undefined): m is MusicMetadata
 
 export const isPodcastMetadata = (m: ItemMetadata | undefined): m is PodcastMetadata =>
   !!m && ('itunes_id' in m || 'feed_url' in m);
+
+export const isOtherMetadata = (m: ItemMetadata | undefined): m is OtherMetadata =>
+  !!m && 'kind' in m;
 
 // ─── Other types (unchanged) ─────────────────────────────────────────────────
 

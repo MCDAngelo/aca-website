@@ -123,4 +123,64 @@ describe('MediaForm', () => {
       })
     );
   });
+
+  it('Other category stores a trimmed kind', async () => {
+    const onSubmit = jest.fn();
+    const { container } = render(<MediaForm onSubmit={onSubmit} isLoading={false} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Other' }));
+    fireEvent.change(screen.getByPlaceholderText('e.g. Recipe, Substack, Article'), {
+      target: { value: '  Recipe ' },
+    });
+    fireEvent.change(field(container, 'title'), { target: { value: 'Focaccia' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add to Collection' }));
+
+    await waitFor(() => expect(onSubmit).toHaveBeenCalled());
+    expect(onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({ media_type: 'generic', metadata: { kind: 'Recipe' } })
+    );
+  });
+
+  it('empty kind stores no kind', async () => {
+    const onSubmit = jest.fn();
+    const { container } = render(<MediaForm onSubmit={onSubmit} isLoading={false} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Other' }));
+    fireEvent.change(field(container, 'title'), { target: { value: 'Focaccia' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add to Collection' }));
+
+    await waitFor(() => expect(onSubmit).toHaveBeenCalled());
+    expect(onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({ media_type: 'generic', metadata: {} })
+    );
+  });
+
+  it('edit mode prefills kind', () => {
+    render(
+      <MediaForm
+        onSubmit={jest.fn()}
+        isLoading={false}
+        initialData={{
+          id: 'x2',
+          media_type: 'generic',
+          title: 'Focaccia',
+          metadata: { kind: 'Recipe' },
+        }}
+      />
+    );
+    expect(
+      (screen.getByPlaceholderText('e.g. Recipe, Substack, Article') as HTMLInputElement).value
+    ).toBe('Recipe');
+  });
+
+  it('switching away from Other clears kind', () => {
+    render(<MediaForm onSubmit={jest.fn()} isLoading={false} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Other' }));
+    fireEvent.change(screen.getByPlaceholderText('e.g. Recipe, Substack, Article'), {
+      target: { value: 'Recipe' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Book' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Other' }));
+    expect(
+      (screen.getByPlaceholderText('e.g. Recipe, Substack, Article') as HTMLInputElement).value
+    ).toBe('');
+  });
 });

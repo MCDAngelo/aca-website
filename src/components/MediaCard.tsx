@@ -2,20 +2,13 @@ import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { MediaItem, MediaType } from '../types';
+import { getMediaBadgeLabel } from '../utils/mediaLabels';
 import { getPlaceholderColor } from '../utils/placeholderUtils';
 
 interface MediaCardProps {
   item: MediaItem;
   showLink?: boolean;
 }
-
-const MEDIA_TYPE_LABELS: Record<MediaType, string> = {
-  book: 'Book',
-  film_tv: 'Film / TV',
-  music: 'Music',
-  podcast: 'Podcast',
-  generic: 'Special',
-};
 
 const MEDIA_TYPE_BADGE_CLASSES: Record<MediaType, string> = {
   book: 'bg-library-teal/20 text-library-teal',
@@ -62,7 +55,7 @@ const MediaCard: React.FC<MediaCardProps> = ({ item, showLink = true }) => {
             <span
               className={`text-xs font-medium px-2 py-1 rounded-full flex-shrink-0 ${MEDIA_TYPE_BADGE_CLASSES[item.media_type]}`}
             >
-              {MEDIA_TYPE_LABELS[item.media_type]}
+              {getMediaBadgeLabel(item)}
             </span>
           </div>
           {item.creator && <p className="text-library-wood mb-2">By {item.creator}</p>}
