@@ -16,9 +16,9 @@ export interface FilmMetadata {
 }
 
 export interface MusicMetadata {
-  spotify_id?: string;
-  spotify_type?: 'track' | 'album' | 'playlist';
-  artists?: string[];
+  apple_id?: string;
+  music_kind?: 'song' | 'album';
+  album?: string; // album name, for songs
 }
 
 export interface PodcastMetadata {
@@ -55,7 +55,7 @@ export const isFilmMetadata = (m: ItemMetadata | undefined): m is FilmMetadata =
   !!m && ('tmdb_id' in m || 'tmdb_type' in m);
 
 export const isMusicMetadata = (m: ItemMetadata | undefined): m is MusicMetadata =>
-  !!m && ('spotify_id' in m || 'spotify_type' in m);
+  !!m && ('apple_id' in m || 'music_kind' in m);
 
 export const isPodcastMetadata = (m: ItemMetadata | undefined): m is PodcastMetadata =>
   !!m && ('itunes_id' in m || 'feed_url' in m);

@@ -14,7 +14,11 @@ test('isFilmMetadata returns true for film metadata', () => {
 });
 
 test('isMusicMetadata returns true for music metadata', () => {
-  expect(isMusicMetadata({ spotify_id: 'abc', spotify_type: 'track' })).toBe(true);
+  expect(isMusicMetadata({ apple_id: '123', music_kind: 'song' })).toBe(true);
+});
+
+test('isMusicMetadata returns false for podcast metadata', () => {
+  expect(isMusicMetadata({ itunes_id: '123', feed_url: 'http://feed.xml' })).toBe(false);
 });
 
 test('isPodcastMetadata returns true for podcast metadata', () => {
