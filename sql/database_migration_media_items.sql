@@ -7,6 +7,15 @@
 -- PHASE A: Safe, additive — run first
 -- ============================================================
 
+-- 0. Prerequisite: the family-only access helpers must exist.
+--    Run sql/2026-10-31-family-only-access.sql (on main) first.
+DO $$
+BEGIN
+  IF to_regprocedure('private.is_family_member()') IS NULL THEN
+    RAISE EXCEPTION 'Run sql/2026-10-31-family-only-access.sql before this migration';
+  END IF;
+END $$;
+
 -- 1. Create media_type enum
 CREATE TYPE media_type AS ENUM ('book', 'film_tv', 'music', 'podcast', 'generic');
 
@@ -28,27 +37,24 @@ CREATE TABLE media_items (
 -- 3. Enable RLS
 ALTER TABLE media_items ENABLE ROW LEVEL SECURITY;
 
--- 4. RLS policies (mirror existing books policies)
-CREATE POLICY "Public can view media_items"
-  ON media_items FOR SELECT USING (true);
+-- 4. RLS policies — family members only (same rules as books).
+--    Never USING (true): the anon key ships in the public site bundle.
+CREATE POLICY media_items_select_family ON media_items
+  FOR SELECT TO authenticated
+  USING ((SELECT private.is_family_member()));
 
-CREATE POLICY "Authenticated family members can insert media_items"
-  ON media_items FOR INSERT
-  WITH CHECK (auth.uid() IN (
-    SELECT user_id FROM family_members WHERE user_id IS NOT NULL
-  ));
+CREATE POLICY media_items_insert_family ON media_items
+  FOR INSERT TO authenticated
+  WITH CHECK ((SELECT private.is_family_member()));
 
-CREATE POLICY "Authenticated family members can update media_items"
-  ON media_items FOR UPDATE
-  USING (auth.uid() IN (
-    SELECT user_id FROM family_members WHERE user_id IS NOT NULL
-  ));
+CREATE POLICY media_items_update_family ON media_items
+  FOR UPDATE TO authenticated
+  USING ((SELECT private.is_family_member()))
+  WITH CHECK ((SELECT private.is_family_member()));
 
-CREATE POLICY "Admins can delete media_items"
-  ON media_items FOR DELETE
-  USING (auth.uid() IN (
-    SELECT user_id FROM family_members WHERE is_admin = true
-  ));
+CREATE POLICY media_items_delete_admin ON media_items
+  FOR DELETE TO authenticated
+  USING ((SELECT private.is_admin()));
 
 -- 5. Migrate all existing books into media_items
 INSERT INTO media_items (
@@ -75,6 +81,14 @@ FROM books;
 -- 6. Add media_item_id column to recommendations
 ALTER TABLE recommendations
   ADD COLUMN media_item_id UUID REFERENCES media_items(id) ON DELETE CASCADE;
+
+-- book_id was NOT NULL, which blocks saving film/music/podcast
+-- recommendations until Phase B drops the column. Relax it now.
+ALTER TABLE recommendations ALTER COLUMN book_id DROP NOT NULL;
+
+-- Index the new foreign key (Postgres does not do this automatically)
+CREATE INDEX IF NOT EXISTS recommendations_media_item_id_idx
+  ON recommendations (media_item_id);
 
 -- 7. Populate media_item_id from existing book_id values
 UPDATE recommendations SET media_item_id = book_id WHERE book_id IS NOT NULL;

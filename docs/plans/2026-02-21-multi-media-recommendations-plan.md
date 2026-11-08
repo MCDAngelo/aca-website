@@ -4,9 +4,9 @@
 
 **Goal:** Replace the book-only recommendation system with a generalized media catalog supporting Books, Films/TV, Music, Podcasts, and a catch-all Generic category.
 
-**Architecture:** A single `media_items` table (with a `media_type` enum and `metadata` JSONB) replaces the `books` table. The `recommendations.book_id` FK becomes `media_item_id`. Three new API service files (TMDB, Spotify, iTunes) follow the same pattern as the existing `googleBooksApi.ts`. All book-specific UI components and pages are replaced with media-aware equivalents.
+**Architecture:** A single `media_items` table (with a `media_type` enum and `metadata` JSONB) replaces the `books` table. The `recommendations.book_id` FK becomes `media_item_id`. Two new API service files (TMDB; iTunes for music + podcasts) follow the same pattern as the existing `googleBooksApi.ts`. All book-specific UI components and pages are replaced with media-aware equivalents.
 
-**Tech Stack:** React 19, TypeScript (strict), Tailwind CSS (vintage library palette), Supabase (Postgres + RLS + Storage), TanStack React Query v5, React Hook Form, Zod, TMDB API, Spotify Web API (Client Credentials), iTunes Search API.
+**Tech Stack:** React 19, TypeScript (strict), Tailwind CSS (vintage library palette), Supabase (Postgres + RLS + Storage), TanStack React Query v5, React Hook Form, Zod, TMDB API, iTunes Search API (music + podcasts).
 
 **Test commands:**
 - Run one test file: `npm test -- --watchAll=false --testPathPattern=<filename>`
@@ -22,7 +22,7 @@
 
 ### Completed
 
-- [x] **Task 1** — `database_migration_media_items.sql` created at project root. Run Phase A in Supabase SQL Editor first; Phase B (destructive) only after Task 15.
+- [x] **Task 1** — `sql/database_migration_media_items.sql` (moved from project root on 2026-10-31). Run `sql/2026-10-31-family-only-access.sql` (on `main`) first — the migration's policies depend on its `private.is_family_member()` / `private.is_admin()` helpers and the migration refuses to run without them. Then run Phase A; Phase B (destructive) only after Task 15.
 - [x] **Task 2** — `src/types/index.ts` replaced: `Book` → `MediaItem` with typed metadata interfaces and type guards. `googleBooksApi.ts` updated: `convertGoogleBookToBook` now returns `Partial<MediaItem>` (maps `author→creator`, `publication_year→release_year`, book fields into `metadata`). All 6 type guard tests pass.
 - [x] **Task 3** — `src/services/supabaseService.ts` replaced: book CRUD removed, `media_items` CRUD added, recommendation queries join `media_items`. `AdminPage.tsx` and `HomePage.tsx` updated to use new field names. TypeScript upgraded from 4.9.5 → 5.9.3 (fixes pre-existing Zod v4 type errors).
 
@@ -31,12 +31,20 @@
 1. **`googleBooksApi.ts` update added to Task 2** — the plan omitted updating this file; without the fix, Task 8's `MediaForm` would fail TypeScript because `convertGoogleBookToBook` returned `Partial<Book>` (incompatible with `Partial<MediaItem>[]`).
 2. **TypeScript upgraded to 5.9.3** — Zod v4 requires TS 5.0+; the project had TS 4.9.5, causing 353 pre-existing errors in `node_modules/zod/v4/`. Fixed as part of Task 3.
 3. **`AdminPage.tsx` and `HomePage.tsx` fixed in Task 3** — these non-legacy files had stale `getBooks`, `rec.book`, and `rec.book_id` references; fixed alongside the service layer update.
+4. **`media_items` is family-only (2026-10-31)** — the original Task 1 SQL below gave `media_items` a public `USING (true)` read policy. Replaced with family-only policies; see `docs/2026-10-31-relaunch-inventory.md` on `main`.
+5. **Phase A relaxes `recommendations.book_id` to nullable (2026-10-31)** — it was `NOT NULL`, which would block saving any non-book recommendation until Phase B. Phase A also now indexes `media_item_id`.
+
+### Decisions (2026-11-07)
+
+- Music search uses the iTunes Search API instead of Spotify, so no secret ships in the browser. Task 5 rewritten; Task 6 extends the same file.
+- MediaForm search waits `SEARCH_CONFIG.DEBOUNCE_MS` and ignores responses from superseded searches (Task 8).
+- Task 15 also deletes the Create React App placeholder `src/App.test.tsx`, which always failed.
 
 ### Next Steps (resume with `/superpowers:executing-plans`)
 
 - [ ] **Task 4** — Create `src/services/tmdbApi.ts` + tests
-- [ ] **Task 5** — Create `src/services/spotifyApi.ts` + tests
-- [ ] **Task 6** — Create `src/services/itunesApi.ts` + tests
+- [ ] **Task 5** — Create `src/services/itunesApi.ts` (music search) + tests
+- [ ] **Task 6** — Add podcast search to `src/services/itunesApi.ts` + tests
 - [ ] **Task 7** — Create `src/components/MediaCard.tsx`
 - [ ] **Task 8** — Create `src/components/MediaForm.tsx`
 - [ ] **Task 9** — Create `src/pages/AddMediaPage.tsx` + `EditMediaPage.tsx`
@@ -51,8 +59,6 @@
 
 ```
 REACT_APP_TMDB_API_KEY=        # https://www.themoviedb.org/settings/api
-REACT_APP_SPOTIFY_CLIENT_ID=   # https://developer.spotify.com/dashboard
-REACT_APP_SPOTIFY_CLIENT_SECRET=
 ```
 
 ---
@@ -719,260 +725,250 @@ git commit -m "feat: add TMDB API service for films and TV"
 
 ---
 
-## Task 5: Spotify API Service
+## Task 5: iTunes Music Search Service
+
+> **Revised 2026-11-07:** replaces the original Spotify task. Spotify's Client Credentials flow needs a client secret, and anything in `REACT_APP_*` ships in the public JavaScript bundle. The iTunes Search API needs no key and sends `Access-Control-Allow-Origin: *`, so it works directly from the browser. Spotify/other links can still be pasted into the form's Link field (Task 8).
 
 **Files:**
-- Create: `src/services/spotifyApi.ts`
-- Create: `src/__tests__/spotifyApi.test.ts`
+- Modify: `src/types/index.ts` (`MusicMetadata` + `isMusicMetadata`)
+- Modify: `src/__tests__/types.test.ts` (music test)
+- Create: `src/services/itunesApi.ts`
+- Create: `src/__tests__/itunesApi.test.ts`
 
-### Step 1: Write failing tests
+### Step 1: Update the music metadata type
 
-Create `src/__tests__/spotifyApi.test.ts`:
+In `src/types/index.ts`, replace the existing `MusicMetadata` interface with:
+
+```typescript
+export interface MusicMetadata {
+  apple_id?: string;
+  music_kind?: 'song' | 'album';
+  album?: string; // album name, for songs
+}
+```
+
+and replace the existing `isMusicMetadata` guard with:
+
+```typescript
+export const isMusicMetadata = (m: ItemMetadata | undefined): m is MusicMetadata =>
+  !!m && ('apple_id' in m || 'music_kind' in m);
+```
+
+(Key names deliberately differ from podcast metadata's `itunes_id`, so the music and podcast guards never both match.)
+
+In `src/__tests__/types.test.ts`, replace the existing `isMusicMetadata returns true for music metadata` test with these two tests:
+
+```typescript
+test('isMusicMetadata returns true for music metadata', () => {
+  expect(isMusicMetadata({ apple_id: '123', music_kind: 'song' })).toBe(true);
+});
+
+test('isMusicMetadata returns false for podcast metadata', () => {
+  expect(isMusicMetadata({ itunes_id: '123', feed_url: 'http://feed.xml' })).toBe(false);
+});
+```
+
+Run: `npm test -- --watchAll=false --testPathPattern=types.test` — expected PASS (7 tests).
+
+### Step 2: Write failing tests
+
+Create `src/__tests__/itunesApi.test.ts`:
 
 ```typescript
 import {
-  extractSpotifyPlaylistId,
-  convertSpotifyTrackToMediaItem,
-  convertSpotifyAlbumToMediaItem,
-  convertSpotifyPlaylistToMediaItem,
-} from '../services/spotifyApi';
+  upscaleArtwork,
+  convertItunesSongToMediaItem,
+  convertItunesAlbumToMediaItem,
+} from '../services/itunesApi';
 
-test('extractSpotifyPlaylistId parses standard URL', () => {
+test('upscaleArtwork swaps the 100x100 size for 600x600', () => {
   expect(
-    extractSpotifyPlaylistId('https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M')
-  ).toBe('37i9dQZF1DXcBWIGoYBM5M');
+    upscaleArtwork('https://is1-ssl.mzstatic.com/image/thumb/a/b.jpg/100x100bb.jpg')
+  ).toBe('https://is1-ssl.mzstatic.com/image/thumb/a/b.jpg/600x600bb.jpg');
 });
 
-test('extractSpotifyPlaylistId parses URL with query params', () => {
-  expect(
-    extractSpotifyPlaylistId('https://open.spotify.com/playlist/abc123?si=xyz')
-  ).toBe('abc123');
+test('upscaleArtwork returns undefined for missing artwork', () => {
+  expect(upscaleArtwork(undefined)).toBeUndefined();
 });
 
-test('extractSpotifyPlaylistId returns null for non-playlist URL', () => {
-  expect(extractSpotifyPlaylistId('https://open.spotify.com/track/abc')).toBeNull();
-});
-
-test('extractSpotifyPlaylistId returns null for invalid input', () => {
-  expect(extractSpotifyPlaylistId('not-a-url')).toBeNull();
-});
-
-test('convertSpotifyTrackToMediaItem maps track fields correctly', () => {
-  const track = {
-    id: 'trackABC',
-    name: 'Bohemian Rhapsody',
-    artists: [{ name: 'Queen' }],
-    album: {
-      name: 'A Night at the Opera',
-      images: [{ url: 'https://img.spotify.com/cover.jpg' }],
-      release_date: '1975-11-21',
-    },
-    external_urls: { spotify: 'https://open.spotify.com/track/trackABC' },
+test('convertItunesSongToMediaItem maps song fields correctly', () => {
+  const song = {
+    trackId: 6781024437,
+    trackName: 'Bohemian Rhapsody',
+    artistName: 'Queen',
+    collectionName: 'A Night At The Opera',
+    artworkUrl100: 'https://img.example.com/cover.jpg/100x100bb.jpg',
+    releaseDate: '1975-10-31T12:00:00Z',
+    trackViewUrl: 'https://music.apple.com/us/album/bohemian-rhapsody/1?i=6781024437',
   };
-  const item = convertSpotifyTrackToMediaItem(track);
+  const item = convertItunesSongToMediaItem(song);
   expect(item.media_type).toBe('music');
   expect(item.title).toBe('Bohemian Rhapsody');
   expect(item.creator).toBe('Queen');
   expect(item.release_year).toBe(1975);
-  expect(item.metadata).toMatchObject({ spotify_type: 'track', spotify_id: 'trackABC' });
+  expect(item.cover_image).toBe('https://img.example.com/cover.jpg/600x600bb.jpg');
+  expect(item.external_url).toBe(song.trackViewUrl);
+  expect(item.external_id).toBe('6781024437');
+  expect(item.metadata).toEqual({
+    apple_id: '6781024437',
+    music_kind: 'song',
+    album: 'A Night At The Opera',
+  });
 });
 
-test('convertSpotifyAlbumToMediaItem maps album fields correctly', () => {
+test('convertItunesAlbumToMediaItem maps album fields correctly', () => {
   const album = {
-    id: 'albumXYZ',
-    name: 'Abbey Road',
-    artists: [{ name: 'The Beatles' }],
-    images: [{ url: 'https://img.spotify.com/album.jpg' }],
-    release_date: '1969-09-26',
-    external_urls: { spotify: 'https://open.spotify.com/album/albumXYZ' },
+    collectionId: 1474815798,
+    collectionName: 'Abbey Road',
+    artistName: 'The Beatles',
+    artworkUrl100: 'https://img.example.com/album.jpg/100x100bb.jpg',
+    releaseDate: '1969-09-26T07:00:00Z',
+    collectionViewUrl: 'https://music.apple.com/us/album/abbey-road/1474815798',
   };
-  const item = convertSpotifyAlbumToMediaItem(album);
+  const item = convertItunesAlbumToMediaItem(album);
   expect(item.title).toBe('Abbey Road');
-  expect(item.metadata).toMatchObject({ spotify_type: 'album' });
+  expect(item.creator).toBe('The Beatles');
+  expect(item.release_year).toBe(1969);
+  expect(item.external_url).toBe(album.collectionViewUrl);
+  expect(item.metadata).toEqual({ apple_id: '1474815798', music_kind: 'album' });
 });
 
-test('convertSpotifyPlaylistToMediaItem maps playlist fields correctly', () => {
-  const playlist = {
-    id: 'pl123',
-    name: 'My Workout Mix',
-    description: 'Gets me pumped',
-    images: [{ url: 'https://img.spotify.com/playlist.jpg' }],
-    owner: { display_name: 'example-user' },
-  };
-  const url = 'https://open.spotify.com/playlist/pl123';
-  const item = convertSpotifyPlaylistToMediaItem(playlist, url);
-  expect(item.title).toBe('My Workout Mix');
-  expect(item.external_url).toBe(url);
-  expect(item.metadata).toMatchObject({ spotify_type: 'playlist' });
+test('converters handle missing optional fields', () => {
+  const item = convertItunesSongToMediaItem({
+    trackId: 1,
+    trackName: 'Minimal',
+    artistName: 'Someone',
+  });
+  expect(item.release_year).toBeUndefined();
+  expect(item.cover_image).toBeUndefined();
+  expect(item.external_url).toBeUndefined();
 });
 ```
 
-### Step 2: Run — verify it fails
+### Step 3: Run — verify it fails
 
 ```bash
-npm test -- --watchAll=false --testPathPattern=spotifyApi.test
+npm test -- --watchAll=false --testPathPattern=itunesApi.test
 ```
 
 Expected: FAIL — module not found
 
-### Step 3: Create `src/services/spotifyApi.ts`
+### Step 4: Create `src/services/itunesApi.ts`
 
 ```typescript
 import { MediaItem } from '../types';
 import { logger } from '../utils/logger';
 
-const CLIENT_ID = process.env.REACT_APP_SPOTIFY_CLIENT_ID;
-const CLIENT_SECRET = process.env.REACT_APP_SPOTIFY_CLIENT_SECRET;
-const BASE_URL = 'https://api.spotify.com/v1';
+const SEARCH_URL = 'https://itunes.apple.com/search';
 
-// Module-level token cache — lives for the lifetime of the browser tab
-let cachedToken: { value: string; expiresAt: number } | null = null;
+export interface ItunesSong {
+  trackId: number;
+  trackName: string;
+  artistName: string;
+  collectionName?: string;
+  artworkUrl100?: string;
+  releaseDate?: string;
+  trackViewUrl?: string;
+}
 
-const getAccessToken = async (): Promise<string> => {
-  if (cachedToken && Date.now() < cachedToken.expiresAt) return cachedToken.value;
-  const response = await fetch('https://accounts.spotify.com/api/token', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/x-www-form-urlencoded',
-      Authorization: `Basic ${btoa(`${CLIENT_ID}:${CLIENT_SECRET}`)}`,
-    },
-    body: 'grant_type=client_credentials',
-  });
-  if (!response.ok) throw new Error(`Spotify auth error: ${response.status}`);
+export interface ItunesAlbum {
+  collectionId: number;
+  collectionName: string;
+  artistName: string;
+  artworkUrl100?: string;
+  releaseDate?: string;
+  collectionViewUrl?: string;
+}
+
+// iTunes returns 100x100 artwork URLs; the same URL serves larger sizes.
+export const upscaleArtwork = (url: string | undefined): string | undefined =>
+  url ? url.replace('100x100', '600x600') : undefined;
+
+const yearFrom = (date: string | undefined): number | undefined =>
+  date ? parseInt(date.substring(0, 4), 10) : undefined;
+
+const searchItunes = async <T>(params: Record<string, string>): Promise<T[]> => {
+  const response = await fetch(`${SEARCH_URL}?${new URLSearchParams(params).toString()}`);
+  if (!response.ok) throw new Error(`iTunes error: ${response.status}`);
   const data = await response.json();
-  // Cache token with a 60-second buffer before expiry
-  cachedToken = {
-    value: data.access_token,
-    expiresAt: Date.now() + (data.expires_in - 60) * 1000,
-  };
-  return cachedToken.value;
+  return data.results || [];
 };
 
-export const searchSpotify = async (
+export const searchMusic = async (
   query: string
-): Promise<{ tracks: any[]; albums: any[] }> => {
+): Promise<{ songs: ItunesSong[]; albums: ItunesAlbum[] }> => {
   try {
-    const token = await getAccessToken();
-    const url = `${BASE_URL}/search?q=${encodeURIComponent(query)}&type=track,album&limit=5`;
-    const response = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
-    if (!response.ok) throw new Error(`Spotify search error: ${response.status}`);
-    const data = await response.json();
-    return { tracks: data.tracks?.items || [], albums: data.albums?.items || [] };
+    const [songs, albums] = await Promise.all([
+      searchItunes<ItunesSong>({ term: query, media: 'music', entity: 'song', limit: '5' }),
+      searchItunes<ItunesAlbum>({ term: query, media: 'music', entity: 'album', limit: '5' }),
+    ]);
+    return { songs, albums };
   } catch (error) {
-    logger.error('Spotify search error:', error);
-    return { tracks: [], albums: [] };
+    logger.error('iTunes music search error:', error);
+    return { songs: [], albums: [] };
   }
 };
 
-export const getSpotifyPlaylist = async (playlistId: string): Promise<any | null> => {
-  try {
-    const token = await getAccessToken();
-    const url = `${BASE_URL}/playlists/${playlistId}?fields=id,name,description,images,owner`;
-    const response = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
-    if (!response.ok) throw new Error(`Spotify playlist error: ${response.status}`);
-    return await response.json();
-  } catch (error) {
-    logger.error('Spotify playlist error:', error);
-    return null;
-  }
-};
-
-export const extractSpotifyPlaylistId = (url: string): string | null => {
-  const match = url.match(/spotify\.com\/playlist\/([a-zA-Z0-9]+)/);
-  return match ? match[1] : null;
-};
-
-export const convertSpotifyTrackToMediaItem = (track: any): Partial<MediaItem> => ({
+export const convertItunesSongToMediaItem = (song: ItunesSong): Partial<MediaItem> => ({
   media_type: 'music',
-  title: track.name,
-  creator: track.artists?.map((a: any) => a.name).join(', '),
-  cover_image: track.album?.images?.[0]?.url,
-  release_year: track.album?.release_date
-    ? parseInt(track.album.release_date.substring(0, 4))
-    : undefined,
-  external_id: track.id,
-  external_url: track.external_urls?.spotify,
+  title: song.trackName,
+  creator: song.artistName,
+  cover_image: upscaleArtwork(song.artworkUrl100),
+  release_year: yearFrom(song.releaseDate),
+  external_url: song.trackViewUrl,
+  external_id: String(song.trackId),
   metadata: {
-    spotify_id: track.id,
-    spotify_type: 'track' as const,
-    artists: track.artists?.map((a: any) => a.name),
+    apple_id: String(song.trackId),
+    music_kind: 'song',
+    album: song.collectionName,
   },
 });
 
-export const convertSpotifyAlbumToMediaItem = (album: any): Partial<MediaItem> => ({
+export const convertItunesAlbumToMediaItem = (album: ItunesAlbum): Partial<MediaItem> => ({
   media_type: 'music',
-  title: album.name,
-  creator: album.artists?.map((a: any) => a.name).join(', '),
-  cover_image: album.images?.[0]?.url,
-  release_year: album.release_date
-    ? parseInt(album.release_date.substring(0, 4))
-    : undefined,
-  external_id: album.id,
-  external_url: album.external_urls?.spotify,
+  title: album.collectionName,
+  creator: album.artistName,
+  cover_image: upscaleArtwork(album.artworkUrl100),
+  release_year: yearFrom(album.releaseDate),
+  external_url: album.collectionViewUrl,
+  external_id: String(album.collectionId),
   metadata: {
-    spotify_id: album.id,
-    spotify_type: 'album' as const,
-    artists: album.artists?.map((a: any) => a.name),
-  },
-});
-
-export const convertSpotifyPlaylistToMediaItem = (
-  playlist: any,
-  playlistUrl: string
-): Partial<MediaItem> => ({
-  media_type: 'music',
-  title: playlist.name,
-  creator: playlist.owner?.display_name,
-  cover_image: playlist.images?.[0]?.url,
-  description: playlist.description,
-  external_url: playlistUrl,
-  external_id: playlist.id,
-  metadata: {
-    spotify_id: playlist.id,
-    spotify_type: 'playlist' as const,
+    apple_id: String(album.collectionId),
+    music_kind: 'album',
   },
 });
 ```
 
-### Step 4: Run tests — verify they pass
+### Step 5: Run tests — verify they pass
 
 ```bash
-npm test -- --watchAll=false --testPathPattern=spotifyApi.test
+npm test -- --watchAll=false --testPathPattern="itunesApi.test|types.test"
 ```
 
-Expected: PASS (7 tests)
-
-### Step 5: Add env vars to `.env.example`
-
-```
-REACT_APP_SPOTIFY_CLIENT_ID=your-spotify-client-id-here
-REACT_APP_SPOTIFY_CLIENT_SECRET=your-spotify-client-secret-here
-```
-
-Also add both (empty) to your local `.env`. Get credentials at https://developer.spotify.com/dashboard — create an app, set redirect URI to `http://localhost:3000`.
+Expected: PASS (5 itunesApi tests, 7 types tests)
 
 ### Step 6: Commit
 
 ```bash
-git add src/services/spotifyApi.ts src/__tests__/spotifyApi.test.ts .env.example
-git commit -m "feat: add Spotify API service for music"
+git add src/types/index.ts src/__tests__/types.test.ts src/services/itunesApi.ts src/__tests__/itunesApi.test.ts
+git commit -m "feat: add iTunes music search service"
 ```
 
 ---
 
-## Task 6: iTunes Podcast Search Service
+## Task 6: iTunes Podcast Search
+
+> **Revised 2026-11-07:** `src/services/itunesApi.ts` and its test file now exist (Task 5). This task adds podcast search to them, reusing the private `searchItunes` helper.
 
 **Files:**
-- Create: `src/services/itunesApi.ts`
-- Create: `src/__tests__/itunesApi.test.ts`
+- Modify: `src/services/itunesApi.ts`
+- Modify: `src/__tests__/itunesApi.test.ts`
 
 ### Step 1: Write failing tests
 
-Create `src/__tests__/itunesApi.test.ts`:
+In `src/__tests__/itunesApi.test.ts`, add `convertItunesPodcastToMediaItem` to the existing import from `'../services/itunesApi'`, then append:
 
 ```typescript
-import { convertItunesPodcastToMediaItem } from '../services/itunesApi';
-
 test('convertItunesPodcastToMediaItem maps all fields', () => {
   const podcast = {
     trackId: 794765968,
@@ -995,12 +991,11 @@ test('convertItunesPodcastToMediaItem maps all fields', () => {
 });
 
 test('convertItunesPodcastToMediaItem handles missing optional fields', () => {
-  const podcast = {
+  const item = convertItunesPodcastToMediaItem({
     trackId: 123,
     trackName: 'Minimal Podcast',
     artistName: 'Someone',
-  };
-  const item = convertItunesPodcastToMediaItem(podcast as any);
+  });
   expect(item.cover_image).toBeUndefined();
   expect(item.external_url).toBeUndefined();
 });
@@ -1012,14 +1007,11 @@ test('convertItunesPodcastToMediaItem handles missing optional fields', () => {
 npm test -- --watchAll=false --testPathPattern=itunesApi.test
 ```
 
-Expected: FAIL — module not found
+Expected: FAIL — `convertItunesPodcastToMediaItem` is not exported
 
-### Step 3: Create `src/services/itunesApi.ts`
+### Step 3: Append to `src/services/itunesApi.ts`
 
 ```typescript
-import { MediaItem } from '../types';
-import { logger } from '../utils/logger';
-
 export interface ItunesPodcast {
   trackId: number;
   trackName: string;
@@ -1032,13 +1024,9 @@ export interface ItunesPodcast {
 
 export const searchPodcasts = async (query: string): Promise<ItunesPodcast[]> => {
   try {
-    const url = `https://itunes.apple.com/search?term=${encodeURIComponent(query)}&media=podcast&limit=5`;
-    const response = await fetch(url);
-    if (!response.ok) throw new Error(`iTunes error: ${response.status}`);
-    const data = await response.json();
-    return data.results || [];
+    return await searchItunes<ItunesPodcast>({ term: query, media: 'podcast', limit: '5' });
   } catch (error) {
-    logger.error('iTunes search error:', error);
+    logger.error('iTunes podcast search error:', error);
     return [];
   }
 };
@@ -1066,13 +1054,13 @@ export const convertItunesPodcastToMediaItem = (
 npm test -- --watchAll=false --testPathPattern=itunesApi.test
 ```
 
-Expected: PASS (2 tests)
+Expected: PASS (7 tests)
 
 ### Step 5: Commit
 
 ```bash
 git add src/services/itunesApi.ts src/__tests__/itunesApi.test.ts
-git commit -m "feat: add iTunes Search API service for podcasts"
+git commit -m "feat: add iTunes podcast search"
 ```
 
 ---
@@ -1209,6 +1197,8 @@ git commit -m "feat: add MediaCard component with media type badge"
 
 ## Task 8: MediaForm Component
 
+> **Revised 2026-11-07:** music search uses iTunes (Task 5), there is no Spotify playlist-URL field, and search is debounced with stale responses ignored.
+
 **Files:**
 - Create: `src/components/MediaForm.tsx`
 
@@ -1226,16 +1216,13 @@ import { uploadBookCover } from '../services/storageService';
 import { searchBooks, convertGoogleBookToBook } from '../services/googleBooksApi';
 import { searchTmdb, convertTmdbToMediaItem } from '../services/tmdbApi';
 import {
-  searchSpotify,
-  convertSpotifyTrackToMediaItem,
-  convertSpotifyAlbumToMediaItem,
-  getSpotifyPlaylist,
-  convertSpotifyPlaylistToMediaItem,
-  extractSpotifyPlaylistId,
-} from '../services/spotifyApi';
-import { searchPodcasts, convertItunesPodcastToMediaItem } from '../services/itunesApi';
+  searchMusic,
+  convertItunesSongToMediaItem,
+  convertItunesAlbumToMediaItem,
+  searchPodcasts,
+  convertItunesPodcastToMediaItem,
+} from '../services/itunesApi';
 import { logger } from '../utils/logger';
-import { handleError, showWarning } from '../utils/errorHandler';
 import { SEARCH_CONFIG } from '../config/constants';
 
 interface MediaFormProps {
@@ -1267,6 +1254,32 @@ const CREATOR_LABEL: Record<MediaType, string> = {
   music: 'Artist',
   podcast: 'Host / Network',
   generic: 'Creator (optional)',
+};
+
+// Runs the search for the selected category and converts results to form values.
+const runSearch = async (
+  mediaType: MediaType,
+  term: string
+): Promise<Partial<MediaItem>[]> => {
+  switch (mediaType) {
+    case 'book':
+      return (await searchBooks(term))
+        .slice(0, SEARCH_CONFIG.MAX_GOOGLE_BOOKS_RESULTS)
+        .map(convertGoogleBookToBook);
+    case 'film_tv':
+      return (await searchTmdb(term)).slice(0, 5).map(convertTmdbToMediaItem);
+    case 'music': {
+      const { songs, albums } = await searchMusic(term);
+      return [
+        ...songs.slice(0, 3).map(convertItunesSongToMediaItem),
+        ...albums.slice(0, 3).map(convertItunesAlbumToMediaItem),
+      ];
+    }
+    case 'podcast':
+      return (await searchPodcasts(term)).slice(0, 5).map(convertItunesPodcastToMediaItem);
+    default:
+      return [];
+  }
 };
 
 const MediaForm: React.FC<MediaFormProps> = ({
@@ -1313,38 +1326,31 @@ const MediaForm: React.FC<MediaFormProps> = ({
     setImageError(false);
   }, [watchedCoverImage]);
 
-  const handleSearch = async (term: string) => {
-    setSearchTerm(term);
-    if (term.length < 3) {
+  // Debounced search; `cancelled` drops responses from superseded searches.
+  React.useEffect(() => {
+    const term = searchTerm.trim();
+    if (mediaType === 'generic' || term.length < 3) {
       setSearchResults([]);
+      setIsSearching(false);
       return;
     }
+    let cancelled = false;
     setIsSearching(true);
-    try {
-      if (mediaType === 'book') {
-        const results = await searchBooks(term);
-        setSearchResults(
-          results.slice(0, SEARCH_CONFIG.MAX_GOOGLE_BOOKS_RESULTS).map(convertGoogleBookToBook)
-        );
-      } else if (mediaType === 'film_tv') {
-        const results = await searchTmdb(term);
-        setSearchResults(results.slice(0, 5).map(convertTmdbToMediaItem));
-      } else if (mediaType === 'music') {
-        const { tracks, albums } = await searchSpotify(term);
-        setSearchResults([
-          ...tracks.slice(0, 3).map(convertSpotifyTrackToMediaItem),
-          ...albums.slice(0, 3).map(convertSpotifyAlbumToMediaItem),
-        ]);
-      } else if (mediaType === 'podcast') {
-        const results = await searchPodcasts(term);
-        setSearchResults(results.slice(0, 5).map(convertItunesPodcastToMediaItem));
+    const timer = setTimeout(async () => {
+      try {
+        const results = await runSearch(mediaType, term);
+        if (!cancelled) setSearchResults(results);
+      } catch (error) {
+        if (!cancelled) logger.error('Search error:', error);
+      } finally {
+        if (!cancelled) setIsSearching(false);
       }
-    } catch (error) {
-      logger.error('Search error:', error);
-    } finally {
-      setIsSearching(false);
-    }
-  };
+    }, SEARCH_CONFIG.DEBOUNCE_MS);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [searchTerm, mediaType]);
 
   const fillFromResult = (result: Partial<MediaItem>) => {
     if (result.title) setValue('title', result.title);
@@ -1357,23 +1363,6 @@ const MediaForm: React.FC<MediaFormProps> = ({
     if (result.external_id) setPendingExternalId(result.external_id);
     setSearchResults([]);
     setSearchTerm('');
-  };
-
-  const handlePlaylistUrl = async (url: string) => {
-    const playlistId = extractSpotifyPlaylistId(url);
-    if (!playlistId) {
-      showWarning('Not a valid Spotify playlist URL');
-      return;
-    }
-    setIsSearching(true);
-    try {
-      const playlist = await getSpotifyPlaylist(playlistId);
-      if (playlist) fillFromResult(convertSpotifyPlaylistToMediaItem(playlist, url));
-    } catch (error) {
-      handleError(error, 'Could not load playlist details');
-    } finally {
-      setIsSearching(false);
-    }
   };
 
   const handleImageUpload = async (file: File) => {
@@ -1434,10 +1423,12 @@ const MediaForm: React.FC<MediaFormProps> = ({
           <input
             type="text"
             value={searchTerm}
-            onChange={(e) => handleSearch(e.target.value)}
+            onChange={(e) => setSearchTerm(e.target.value)}
             placeholder={
               mediaType === 'book'
                 ? 'Search by title or author...'
+                : mediaType === 'music'
+                ? 'Search by song or album...'
                 : 'Search by title...'
             }
             className="w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-library-teal"
@@ -1473,26 +1464,6 @@ const MediaForm: React.FC<MediaFormProps> = ({
               ))}
             </div>
           )}
-        </div>
-      )}
-
-      {/* Spotify playlist URL — only for music */}
-      {mediaType === 'music' && (
-        <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">
-            Or paste a Spotify playlist URL
-          </label>
-          <input
-            type="url"
-            placeholder="https://open.spotify.com/playlist/..."
-            className="w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-library-teal"
-            onBlur={(e) => {
-              if (e.target.value) handlePlaylistUrl(e.target.value);
-            }}
-          />
-          <p className="mt-1 text-xs text-gray-500">
-            Paste URL and click away to auto-fill
-          </p>
         </div>
       )}
 
@@ -2084,14 +2055,15 @@ const MediaDetailPage: React.FC = () => {
                 )}
 
                 {/* Music metadata */}
-                {isMusicMetadata(meta) && meta.spotify_type && (
+                {isMusicMetadata(meta) && meta.music_kind && (
                   <p className="text-sm text-gray-600">
                     <span className="font-semibold">Type:</span>{' '}
-                    {meta.spotify_type === 'track'
-                      ? 'Song'
-                      : meta.spotify_type === 'album'
-                      ? 'Album'
-                      : 'Playlist'}
+                    {meta.music_kind === 'song' ? 'Song' : 'Album'}
+                  </p>
+                )}
+                {isMusicMetadata(meta) && meta.album && (
+                  <p className="text-sm text-gray-600">
+                    <span className="font-semibold">Album:</span> {meta.album}
                   </p>
                 )}
 
@@ -2336,6 +2308,7 @@ Only run this task after manual smoke-testing in Task 14 confirms everything wor
 - `src/pages/BookDetailPage.tsx`
 - `src/components/BookCard.tsx`
 - `src/components/BookForm.tsx`
+- `src/App.test.tsx` (Create React App placeholder test; always failed)
 
 ### Step 1: Delete legacy files
 
@@ -2345,7 +2318,8 @@ git rm src/pages/BooksPage.tsx \
        src/pages/EditBookPage.tsx \
        src/pages/BookDetailPage.tsx \
        src/components/BookCard.tsx \
-       src/components/BookForm.tsx
+       src/components/BookForm.tsx \
+       src/App.test.tsx
 ```
 
 ### Step 2: Check for any remaining references
@@ -2400,9 +2374,7 @@ git commit -m "feat: remove legacy book-only pages and components"
 | `src/__tests__/types.test.ts` | Type guard tests |
 | `src/services/tmdbApi.ts` | TMDB film/TV search |
 | `src/__tests__/tmdbApi.test.ts` | TMDB converter tests |
-| `src/services/spotifyApi.ts` | Spotify music search + playlist |
-| `src/__tests__/spotifyApi.test.ts` | Spotify converter tests |
-| `src/services/itunesApi.ts` | iTunes podcast search |
+| `src/services/itunesApi.ts` | iTunes music + podcast search |
 | `src/__tests__/itunesApi.test.ts` | iTunes converter tests |
 | `src/components/MediaCard.tsx` | Replaces BookCard |
 | `src/components/MediaForm.tsx` | Replaces BookForm |
@@ -2416,6 +2388,4 @@ git commit -m "feat: remove legacy book-only pages and components"
 Add to `.env` (and `.env.example`):
 ```
 REACT_APP_TMDB_API_KEY=        # https://www.themoviedb.org/settings/api
-REACT_APP_SPOTIFY_CLIENT_ID=   # https://developer.spotify.com/dashboard
-REACT_APP_SPOTIFY_CLIENT_SECRET=
 ```
