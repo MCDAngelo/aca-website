@@ -33,6 +33,8 @@ SELECT count(*) FROM recommendations WHERE media_item_id IS NULL;   -- 0
 **Where:** Supabase dashboard → SQL Editor
 **Run:** the whole of `sql/2026-11-07-recommendation-picks.sql` from the worktree (`.worktrees/multi-media-recommendations/`). Run it after steps 1 and 2. It is safe to run more than once.
 
+If you ever re-run `sql/2026-10-31-family-only-access.sql`, re-run this script afterwards — that script restores the old any-member write policies.
+
 **If it stops on duplicates:** it lists them in the error message and changes nothing. In the Table Editor, delete one of each listed duplicate from `recommendations`, then re-run the script.
 
 **Check:** the query at the end of the script lists the policies on `recommendations`. It should include `recommendations_insert_own_or_admin`, `recommendations_update_own_or_admin` and `recommendations_delete_own_or_admin`, each with roles `{authenticated}` and no `qual` of `true`.
