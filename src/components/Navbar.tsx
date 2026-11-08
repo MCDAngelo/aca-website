@@ -57,8 +57,8 @@ const Navbar: React.FC = () => {
   // Only show these links when auth is resolved AND user is authenticated
   if (!isLoading && user && familyMember) {
     navLinks.push({ to: '/years', label: 'Years' });
-    navLinks.push({ to: '/books', label: 'Books' });
-    navLinks.push({ to: '/books/new', label: 'Add Book' });
+    navLinks.push({ to: '/collection', label: 'Collection' });
+    navLinks.push({ to: '/media/new', label: 'Add to Collection' });
   }
 
   // Admin link for admin users (only when auth is resolved)
