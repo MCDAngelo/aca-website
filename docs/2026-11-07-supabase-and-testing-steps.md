@@ -28,7 +28,16 @@ SELECT count(*) FROM media_items;   -- same number as: SELECT count(*) FROM book
 SELECT count(*) FROM recommendations WHERE media_item_id IS NULL;   -- 0
 ```
 
-## 3. Set up the worktree's environment file
+## 3. Recommendation picks and permissions
+
+**Where:** Supabase dashboard → SQL Editor
+**Run:** the whole of `sql/2026-11-07-recommendation-picks.sql` from the worktree (`.worktrees/multi-media-recommendations/`). Run it after steps 1 and 2. It is safe to run more than once.
+
+**If it stops on duplicates:** it lists them in the error message and changes nothing. In the Table Editor, delete one of each listed duplicate from `recommendations`, then re-run the script.
+
+**Check:** the query at the end of the script lists the policies on `recommendations`. It should include `recommendations_insert_own_or_admin`, `recommendations_update_own_or_admin` and `recommendations_delete_own_or_admin`, each with roles `{authenticated}` and no `qual` of `true`.
+
+## 4. Set up the worktree's environment file
 
 The worktree has no `.env`. Copy yours and add a TMDB key (free: themoviedb.org → Settings → API):
 
@@ -41,7 +50,7 @@ Then add this line to the copied file:
 REACT_APP_TMDB_API_KEY=<your key>
 ```
 
-## 4. Smoke-test the new site locally
+## 5. Smoke-test the new site locally
 
 ```bash
 cd .worktrees/multi-media-recommendations
@@ -63,16 +72,23 @@ Log in and check:
 - [ ] `/books` redirects to `/collection`
 - [ ] Years → a year → recommendations show as cards
 - [ ] Log out → visiting `/collection` sends you to the login page
+- [ ] Recommend an item from its page (try both Main pick and Honourable mention)
+- [ ] Recommending the same item for the same year shows the "already recommended" message
+- [ ] Edit and delete your own recommendation. As a non-admin, there are no Edit buttons on others'
+- [ ] Add a new item: you land on its page with the Recommend form open
+- [ ] The year page shows main picks first, with badges
+- [ ] Add an "Other" item with kind "Recipe"; the badge shows "Recipe"
+- [ ] Admin → Import CSV with one book row, one music row and one `other` row: the preview matches, the import summary is correct, and the rows appear on the year page
 
 Tell Claude the result (anything broken, with the page and what happened).
 
-## 5. Finish the code (Claude: Task 15)
+## 6. Finish the code (Claude: Task 15)
 
 Delete the old book pages and the placeholder test, then run the full test suite and production build. Then a final whole-branch review, then merge.
 
-## 6. Drop the old books table (migration Phase B) — permanent
+## 7. Drop the old books table (migration Phase B) — permanent
 
-**Only after** step 5 is merged and deployed, and the live site works. In the Supabase SQL Editor:
+**Only after** step 6 is merged and deployed, and the live site works. In the Supabase SQL Editor:
 
 ```sql
 ALTER TABLE recommendations ALTER COLUMN media_item_id SET NOT NULL;
