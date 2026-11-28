@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
-import { getMediaItemById } from '../services/supabaseService';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { deleteMediaItem, getMediaItemById } from '../services/supabaseService';
 import Button from '../components/Button';
 import RecommendationPanel from '../components/RecommendationPanel';
 import { useAuth } from '../context/AuthContext';
 import { getPlaceholderColor } from '../utils/placeholderUtils';
+import { handleError, showSuccess } from '../utils/errorHandler';
 import {
   isBookMetadata,
   isFilmMetadata,
@@ -18,14 +19,35 @@ const MediaDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const { user, familyMember } = useAuth();
+  const { user, familyMember, isAdmin } = useAuth();
   const [imageError, setImageError] = useState(false);
+  const queryClient = useQueryClient();
 
   const { data: item, isLoading, error } = useQuery({
     queryKey: ['media_item', id],
     queryFn: () => (id ? getMediaItemById(id) : Promise.resolve(null)),
     enabled: !!id,
   });
+
+  const deleteMutation = useMutation({
+    mutationFn: deleteMediaItem,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['media_items'] });
+      queryClient.invalidateQueries({ queryKey: ['recommendations'] });
+      showSuccess('Item deleted.');
+      navigate('/collection');
+      queryClient.removeQueries({ queryKey: ['media_item', id] });
+    },
+    onError: (err) => handleError(err, 'Failed to delete item. Please try again.'),
+  });
+
+  const handleDelete = () => {
+    if (!item) return;
+    const ok = window.confirm(
+      `Delete "${item.title}"? This also deletes every recommendation of it, and cannot be undone.`
+    );
+    if (ok) deleteMutation.mutate(item.id);
+  };
 
   if (isLoading) {
     return (
@@ -62,6 +84,16 @@ const MediaDetailPage: React.FC = () => {
             className="ml-auto"
           >
             Edit
+          </Button>
+        )}
+        {isAdmin && (
+          <Button
+            variant="danger"
+            onClick={handleDelete}
+            disabled={deleteMutation.isPending}
+            className="ml-2"
+          >
+            Delete
           </Button>
         )}
       </div>

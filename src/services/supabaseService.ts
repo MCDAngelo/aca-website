@@ -66,9 +66,19 @@ export const updateMediaItem = async (
   return data;
 };
 
+// Also deletes the item's recommendations (ON DELETE CASCADE).
+// Only admins may delete; RLS blocks others silently (no error, zero rows),
+// so check that a row actually went.
 export const deleteMediaItem = async (id: string): Promise<void> => {
-  const { error } = await supabase.from('media_items').delete().eq('id', id);
+  const { data, error } = await supabase
+    .from('media_items')
+    .delete()
+    .eq('id', id)
+    .select('id');
   if (error) throw error;
+  if (!data || data.length === 0) {
+    throw new Error('Item was not deleted. Only admins can delete items.');
+  }
 };
 
 // ─── Family Members ───────────────────────────────────────────────────────────

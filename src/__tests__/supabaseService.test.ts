@@ -3,6 +3,7 @@ import {
   DuplicateRecommendationError,
   createRecommendation,
   createRecommendations,
+  deleteMediaItem,
   getRecommendationsByMediaItem,
   updateRecommendation,
 } from '../services/supabaseService';
@@ -11,7 +12,7 @@ jest.mock('../supabase', () => ({ supabase: { from: jest.fn() } }));
 
 const mockQuery = (result: unknown) => {
   const q: any = {};
-  ['select', 'eq', 'order', 'insert', 'update', 'single'].forEach((m) => {
+  ['select', 'eq', 'order', 'insert', 'update', 'delete', 'single'].forEach((m) => {
     q[m] = jest.fn(() => q);
   });
   q.then = (resolve: (v: unknown) => unknown, reject?: (e: unknown) => unknown) =>
@@ -61,5 +62,20 @@ describe('recommendation service functions', () => {
     await createRecommendations(rows);
     expect(q.insert).toHaveBeenCalledTimes(1);
     expect(q.insert).toHaveBeenCalledWith(rows);
+  });
+});
+
+describe('deleteMediaItem', () => {
+  it('deletes the item by id', async () => {
+    const q = mockQuery({ data: [{ id: 'i1' }], error: null });
+    await deleteMediaItem('i1');
+    expect(supabase.from).toHaveBeenCalledWith('media_items');
+    expect(q.delete).toHaveBeenCalled();
+    expect(q.eq).toHaveBeenCalledWith('id', 'i1');
+  });
+
+  it('throws when no row was deleted (e.g. blocked by permissions)', async () => {
+    mockQuery({ data: [], error: null });
+    await expect(deleteMediaItem('i1')).rejects.toThrow(/not deleted/i);
   });
 });
