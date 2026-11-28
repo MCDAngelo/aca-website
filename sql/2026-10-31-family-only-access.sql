@@ -7,17 +7,18 @@
 --
 -- Who can do what after this runs:
 --   Logged-out visitors / non-family accounts: nothing
---   Family members: read everything; add and edit books and
---                   media items; add, edit and delete ONLY their
+--   Family members: read everything; add and edit media items
+--                   (and books, if that legacy table still exists); add, edit and delete ONLY their
 --                   own recommendations
---   Admins: also delete books/media items, manage years and
+--   Admins: also delete media items (and books), manage years and
 --           family members, and edit/delete anyone's recommendations
 --   First-time login: a person can see and claim (link) ONLY the
 --           family_members row whose email matches their login
 --           email, and only once Supabase has confirmed that email
 --
--- Safe to run more than once, before or after the media_items
--- migration (it re-applies media_items rules if that table exists).
+-- Safe to run more than once, at any stage of the media_items
+-- migration: it applies rules to media_items and books only if
+-- those tables exist.
 -- Run in Supabase → SQL Editor, then re-run sql/setup_storage.sql.
 -- ============================================================
 
@@ -117,24 +118,29 @@ begin
   end loop;
 end $$;
 
-alter table public.books           enable row level security;
 alter table public.years           enable row level security;
 alter table public.family_members  enable row level security;
 alter table public.recommendations enable row level security;
 
 -- ------------------------------------------------------------
--- 3. books
+-- 3. books (legacy — skipped once migration Phase B drops the table)
 -- ------------------------------------------------------------
-create policy books_select_family on public.books
-  for select to authenticated using ((select private.is_family_member()));
-create policy books_insert_family on public.books
-  for insert to authenticated with check ((select private.is_family_member()));
-create policy books_update_family on public.books
-  for update to authenticated
-  using ((select private.is_family_member()))
-  with check ((select private.is_family_member()));
-create policy books_delete_admin on public.books
-  for delete to authenticated using ((select private.is_admin()));
+do $$
+begin
+  if to_regclass('public.books') is not null then
+    execute 'alter table public.books enable row level security';
+    execute 'create policy books_select_family on public.books
+      for select to authenticated using ((select private.is_family_member()))';
+    execute 'create policy books_insert_family on public.books
+      for insert to authenticated with check ((select private.is_family_member()))';
+    execute 'create policy books_update_family on public.books
+      for update to authenticated
+      using ((select private.is_family_member()))
+      with check ((select private.is_family_member()))';
+    execute 'create policy books_delete_admin on public.books
+      for delete to authenticated using ((select private.is_admin()))';
+  end if;
+end $$;
 
 -- ------------------------------------------------------------
 -- 4. years (admins manage; the app only reads)

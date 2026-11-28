@@ -1,5 +1,7 @@
 -- ============================================================
--- ACA Archive — Book cover storage (family-only writes)
+-- ACA Archive — Cover image storage (family-only writes)
+-- The bucket is still called book-covers; it holds covers for
+-- every media type.
 -- ============================================================
 -- Who can do what after this runs:
 --   Anyone with an image URL: can view that image (the bucket is
@@ -56,8 +58,13 @@ create policy book_covers_delete_admin on storage.objects
   for delete to authenticated
   using (bucket_id = 'book-covers' and (select private.is_admin()));
 
-alter table public.books
-  add column if not exists cover_image_path text;
+-- Legacy column on the old books table (gone after migration Phase B)
+do $$
+begin
+  if to_regclass('public.books') is not null then
+    execute 'alter table public.books add column if not exists cover_image_path text';
+  end if;
+end $$;
 
 commit;
 
