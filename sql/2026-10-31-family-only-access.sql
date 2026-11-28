@@ -7,15 +7,18 @@
 --
 -- Who can do what after this runs:
 --   Logged-out visitors / non-family accounts: nothing
---   Family members: read everything; add and edit books,
---                   media items and recommendations
+--   Family members: read everything; add and edit books and
+--                   media items; add, edit and delete ONLY their
+--                   own recommendations
 --   Admins: also delete books/media items, manage years and
---           family members
+--           family members, and edit/delete anyone's recommendations
 --   First-time login: a person can see and claim (link) ONLY the
---           family_members row whose email matches their login email
+--           family_members row whose email matches their login
+--           email, and only once Supabase has confirmed that email
 --
--- Safe to run more than once. Run in Supabase → SQL Editor.
--- Run this BEFORE sql/database_migration_media_items.sql.
+-- Safe to run more than once, before or after the media_items
+-- migration (it re-applies media_items rules if that table exists).
+-- Run in Supabase → SQL Editor, then re-run sql/setup_storage.sql.
 -- ============================================================
 
 begin;
@@ -56,10 +59,42 @@ as $$
   );
 $$;
 
+-- The signed-in user's family_members.id (for "own row" checks)
+create or replace function private.my_family_member_id()
+returns uuid
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select id from public.family_members
+  where user_id = (select auth.uid())
+  limit 1;
+$$;
+
+-- The signed-in user's email, but ONLY if Supabase has confirmed it.
+-- Read from auth.users rather than the JWT so an unconfirmed
+-- email/password sign-up can never claim a family member's row.
+create or replace function private.my_confirmed_email()
+returns text
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select lower(email) from auth.users
+  where id = (select auth.uid())
+    and email_confirmed_at is not null;
+$$;
+
 revoke execute on function private.is_family_member() from public, anon;
 revoke execute on function private.is_admin() from public, anon;
+revoke execute on function private.my_family_member_id() from public, anon;
+revoke execute on function private.my_confirmed_email() from public, anon;
 grant execute on function private.is_family_member() to authenticated;
 grant execute on function private.is_admin() to authenticated;
+grant execute on function private.my_family_member_id() to authenticated;
+grant execute on function private.my_confirmed_email() to authenticated;
 
 -- The helpers look up by user_id on every request
 create index if not exists family_members_user_id_idx
@@ -120,20 +155,37 @@ create policy years_delete_admin on public.years
 -- ------------------------------------------------------------
 create policy recommendations_select_family on public.recommendations
   for select to authenticated using ((select private.is_family_member()));
-create policy recommendations_insert_family on public.recommendations
-  for insert to authenticated with check ((select private.is_family_member()));
-create policy recommendations_update_family on public.recommendations
+-- Writes: your own recommendations, or anyone's if you are an admin.
+-- (Same policies as the feature branch's recommendation-picks script,
+-- so re-running this file no longer loosens them.)
+create policy recommendations_insert_own_or_admin on public.recommendations
+  for insert to authenticated
+  with check (
+    family_member_id = (select private.my_family_member_id())
+    or (select private.is_admin())
+  );
+create policy recommendations_update_own_or_admin on public.recommendations
   for update to authenticated
-  using ((select private.is_family_member()))
-  with check ((select private.is_family_member()));
-create policy recommendations_delete_family on public.recommendations
-  for delete to authenticated using ((select private.is_family_member()));
+  using (
+    family_member_id = (select private.my_family_member_id())
+    or (select private.is_admin())
+  )
+  with check (
+    family_member_id = (select private.my_family_member_id())
+    or (select private.is_admin())
+  );
+create policy recommendations_delete_own_or_admin on public.recommendations
+  for delete to authenticated
+  using (
+    family_member_id = (select private.my_family_member_id())
+    or (select private.is_admin())
+  );
 
 -- ------------------------------------------------------------
 -- 6. family_members
 -- ------------------------------------------------------------
 -- Read: family members see everyone. A not-yet-linked person can see
--- only the unclaimed row matching their login email, which is how
+-- only the unclaimed row matching their CONFIRMED login email, which is how
 -- AuthContext finds pre-seeded members on their first login.
 -- "user_id = auth.uid()" keeps your own row visible in the same
 -- statement that claims it (otherwise the claim is rejected).
@@ -144,7 +196,7 @@ create policy family_members_select on public.family_members
     or user_id = (select auth.uid())
     or (
       user_id is null
-      and lower(email) = lower((select auth.jwt() ->> 'email'))
+      and lower(email) = (select private.my_confirmed_email())
     )
   );
 
@@ -156,7 +208,7 @@ create policy family_members_update_own on public.family_members
     user_id = (select auth.uid())
     or (
       user_id is null
-      and lower(email) = lower((select auth.jwt() ->> 'email'))
+      and lower(email) = (select private.my_confirmed_email())
     )
   )
   with check (user_id = (select auth.uid()));

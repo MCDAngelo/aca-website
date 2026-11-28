@@ -5,7 +5,7 @@ Steps to take the multi-media feature (branch `feature/multi-media-recommendatio
 ## 1. Lock the database down to family members
 
 **Where:** Supabase dashboard → SQL Editor
-**Run:** the whole of `sql/2026-10-31-family-only-access.sql` (on `main`, project root)
+**Run:** the whole of `sql/2026-10-31-family-only-access.sql`, then the whole of `sql/setup_storage.sql` (book cover storage rules)
 
 **Check:** the query at the end of the script lists every policy. Each row's `roles` should be `{authenticated}` and no `qual` should be `true`.
 
@@ -33,7 +33,7 @@ SELECT count(*) FROM recommendations WHERE media_item_id IS NULL;   -- 0
 **Where:** Supabase dashboard → SQL Editor
 **Run:** the whole of `sql/2026-11-07-recommendation-picks.sql` from the worktree (`.worktrees/multi-media-recommendations/`). Run it after steps 1 and 2. It is safe to run more than once.
 
-If you ever re-run `sql/2026-10-31-family-only-access.sql`, re-run this script afterwards — that script restores the old any-member write policies.
+`sql/2026-10-31-family-only-access.sql` now contains the same own-or-admin policies, so re-running either script in any order is safe.
 
 **If it stops on duplicates:** it lists them in the error message and changes nothing. In the Table Editor, delete one of each listed duplicate from `recommendations`, then re-run the script.
 
@@ -44,6 +44,7 @@ If you ever re-run `sql/2026-10-31-family-only-access.sql`, re-run this script a
 The worktree has no `.env`. Copy yours and add a TMDB key (free: themoviedb.org → Settings → API):
 
 ```bash
+# from the repo root
 cp .env .worktrees/multi-media-recommendations/.env
 ```
 
@@ -55,6 +56,7 @@ REACT_APP_TMDB_API_KEY=<your key>
 ## 5. Smoke-test the new site locally
 
 ```bash
+# from the repo root
 cd .worktrees/multi-media-recommendations
 npm start
 ```

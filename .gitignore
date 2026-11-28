@@ -15,11 +15,9 @@
 .DS_Store
 
 # Environment variables - NEVER commit these!
-.env
-.env.local
-.env.development.local
-.env.test.local
-.env.production.local
+# (covers .env, .env.local, backups like .env_bk, etc.)
+.env*
+!.env.example
 
 # Logs
 npm-debug.log*
@@ -43,3 +41,6 @@ Thumbs.db
 
 # Old DB setup scripts — contain real family emails (repo is public)
 /sql/archive/
+
+# R session history (can contain local paths)
+.Rhistory
