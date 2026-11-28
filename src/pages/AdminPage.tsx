@@ -4,7 +4,6 @@ import { useAuth } from '../context/AuthContext';
 import Button from '../components/Button';
 import { useQuery } from '@tanstack/react-query';
 import { getFamilyMembers, getYears, getMediaItems, getRecommendations } from '../services/supabaseService';
-import { showInfo } from '../utils/errorHandler';
 
 const AdminPage: React.FC = () => {
   const { user, familyMember, isAdmin, isLoading: authLoading } = useAuth();
@@ -42,8 +41,6 @@ const AdminPage: React.FC = () => {
     queryFn: getRecommendations,
     enabled: !!user && isAdmin,
   });
-
-  const isLoading = authLoading || (user && isAdmin && (membersLoading || yearsLoading || mediaItemsLoading || recommendationsLoading));
 
   // Show loading only while auth is loading or data is loading for confirmed admin
   if (authLoading) {
