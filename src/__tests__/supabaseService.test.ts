@@ -24,8 +24,8 @@ describe('recommendation service functions', () => {
   it('getRecommendationsByMediaItem filters by item and sorts newest year first', async () => {
     const q = mockQuery({
       data: [
-        { id: 'r1', year: { academic_year: '2023-24' } },
-        { id: 'r2', year: { academic_year: '2025-26' } },
+        { id: 'r1', year: { academic_year: '2024' } },
+        { id: 'r2', year: { academic_year: '2026' } },
         { id: 'r3', year: null },
       ],
       error: null,

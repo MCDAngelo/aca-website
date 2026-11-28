@@ -22,8 +22,8 @@ import { handleError, showSuccess } from '../utils/errorHandler';
 
 const HEADER_LINE = 'member,year,category,title,creator,pick,notes,link,kind';
 const EXAMPLE_ROWS = [
-  'Maria,2023-24,book,The Overstory,Richard Powers,main,Beautiful and sad,,',
-  'Tom,2023-24,other,Sourdough Basics,,mention,Worth the effort,https://example.com/sourdough,Recipe',
+  'Maria,2024,book,The Overstory,Richard Powers,main,Beautiful and sad,,',
+  'Tom,2024,other,Sourdough Basics,,mention,Worth the effort,https://example.com/sourdough,Recipe',
 ];
 
 const STATUS_LABELS: Record<CheckedImportRow['status'], string> = {

@@ -33,8 +33,8 @@ jest.mock('../context/AuthContext', () => ({ useAuth: jest.fn() }));
 jest.mock('../utils/errorHandler', () => ({ handleError: jest.fn(), showSuccess: jest.fn() }));
 
 const years = [
-  { id: 'y2', academic_year: '2025-26', is_active: true },
-  { id: 'y1', academic_year: '2024-25', is_active: false },
+  { id: 'y2', academic_year: '2026', is_active: true },
+  { id: 'y1', academic_year: '2025', is_active: false },
 ];
 
 const renderPanel = (props: { startOpen?: boolean } = {}) => {
@@ -107,15 +107,15 @@ describe('RecommendationPanel', () => {
     fireEvent.click(screen.getByText('Save'));
     expect(
       await screen.findByText(
-        "You've already recommended this for 2025-26. Edit your existing one instead."
+        "You've already recommended this for 2026. Edit your existing one instead."
       )
     ).toBeInTheDocument();
   });
 
   it('members see Edit only on their own; admins on all', async () => {
     (getRecommendationsByMediaItem as jest.Mock).mockResolvedValue([
-      { id: 'r1', family_member_id: 'm1', year_id: 'y2', is_main_pick: true, family_member: { name: 'Maria' }, year: { academic_year: '2025-26' } },
-      { id: 'r2', family_member_id: 'm2', year_id: 'y2', is_main_pick: false, family_member: { name: 'Sam' }, year: { academic_year: '2025-26' } },
+      { id: 'r1', family_member_id: 'm1', year_id: 'y2', is_main_pick: true, family_member: { name: 'Maria' }, year: { academic_year: '2026' } },
+      { id: 'r2', family_member_id: 'm2', year_id: 'y2', is_main_pick: false, family_member: { name: 'Sam' }, year: { academic_year: '2026' } },
     ]);
     const { unmount } = renderPanel();
     expect(await screen.findAllByRole('button', { name: 'Edit' })).toHaveLength(1);

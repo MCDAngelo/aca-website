@@ -13,7 +13,7 @@ const maria = {
   is_admin: false,
   created_at: '',
 } as FamilyMember;
-const year = { id: 'y1', academic_year: '2023-24', is_active: true, created_at: '' } as Year;
+const year = { id: 'y1', academic_year: '2024', is_active: true, created_at: '' } as Year;
 const dune = {
   id: 'i1',
   media_type: 'book',
@@ -32,7 +32,7 @@ const ctx = (over: Partial<ImportContext> = {}): ImportContext => ({
 
 const row = (over: Record<string, string | undefined> = {}) => ({
   member: 'Maria',
-  year: '2023-24',
+  year: '2024',
   category: 'book',
   title: 'Dune',
   creator: 'Frank Herbert',
@@ -57,8 +57,8 @@ describe('parseImportCsv', () => {
     expect(r.rows[0].notes).toBe('Great, long, read');
   });
   it('recognises mixed-case headers', () => {
-    const r = parseImportCsv('Member,YEAR,Title\nMaria,2023-24,Dune\n');
-    expect(r.rows[0]).toEqual({ member: 'Maria', year: '2023-24', title: 'Dune' });
+    const r = parseImportCsv('Member,YEAR,Title\nMaria,2024,Dune\n');
+    expect(r.rows[0]).toEqual({ member: 'Maria', year: '2024', title: 'Dune' });
   });
   it('recognises a BOM-prefixed header', () => {
     const r = parseImportCsv('﻿member,title\nMaria,Dune\n');
@@ -66,7 +66,7 @@ describe('parseImportCsv', () => {
     expect(r.rows[0].member).toBe('Maria');
   });
   it('errors when the title column is missing', () => {
-    const r = parseImportCsv('member,year\nMaria,2023-24\n');
+    const r = parseImportCsv('member,year\nMaria,2024\n');
     expect(r).toEqual({
       rows: [],
       error: 'The file needs a header row with at least a title column.',
