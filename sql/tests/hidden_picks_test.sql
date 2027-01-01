@@ -15,6 +15,7 @@
 -- Members (family_members.id). Cleo is the admin.
 \set ann          '00000000-0000-0000-0000-0000000000a2'
 \set bob          '00000000-0000-0000-0000-0000000000b2'
+\set cleo         '00000000-0000-0000-0000-0000000000c2'
 -- Years. 2026 is the active one.
 \set y2025        '00000000-0000-0000-0000-000000002025'
 \set y2026        '00000000-0000-0000-0000-000000002026'
@@ -84,6 +85,21 @@ select test.expect('Cleo sees old, both and unpicked',
 select test.expect('Cleo sees only Ann''s 2025 pick of "both"',
   (select string_agg(id::text, ',') from public.recommendations where media_item_id = :'both'),
   :'ann_both_2025');
+rollback;
+
+begin;
+select test.expect('the legacy books row for "new" still exists',
+  (select count(*) from public.books where id = :'new'), 1::bigint);
+set local role authenticated;
+set local test.uid = :'ann_uid';
+select test.expect('Ann cannot read the legacy books table',
+  (select count(*) from public.books), 0::bigint);
+set local test.uid = :'bob_uid';
+select test.expect('Bob cannot read the legacy books table',
+  (select count(*) from public.books), 0::bigint);
+set local test.uid = :'cleo_uid';
+select test.expect('Cleo cannot read the legacy books table',
+  (select count(*) from public.books), 0::bigint);
 rollback;
 
 begin;
@@ -262,11 +278,13 @@ rollback;
 -- first-run step would release if it wrongly ran again.
 -- "\o /dev/null" silences the scripts' own verification queries.
 update public.years set is_active = false where id = :'y2026';
+select test.policies() as policies \gset
 
 \o /dev/null
 \ir ../2027-01-01-hidden-picks.sql
 \o
 begin;
+select test.expect('hidden-picks re-run: policies are unchanged', test.policies(), :'policies');
 select test.expect('hidden-picks re-run: 2026 is still unreleased',
   (select released_at is null from public.years where id = :'y2026'), true);
 set local role authenticated;
@@ -283,6 +301,7 @@ rollback;
 \ir ../2026-10-31-family-only-access.sql
 \o
 begin;
+select test.expect('family-only re-run: policies are unchanged', test.policies(), :'policies');
 select test.expect('family-only re-run: 2026 is still unreleased',
   (select released_at is null from public.years where id = :'y2026'), true);
 set local role authenticated;
@@ -304,6 +323,7 @@ rollback;
 \ir ../2027-01-01-hidden-picks.sql
 \o
 begin;
+select test.expect('hidden-picks after family-only: policies are unchanged', test.policies(), :'policies');
 select test.expect('hidden-picks after family-only: 2026 is still unreleased',
   (select released_at is null from public.years where id = :'y2026'), true);
 set local role authenticated;
@@ -314,6 +334,14 @@ select test.expect('hidden-picks after family-only: Bob still cannot see Ann''s 
   (select count(*) from public.media_items where id = :'new'), 0::bigint);
 rollback;
 \echo -- writes, hidden-picks after family-only
+\ir hidden_writes_test.sql
+
+\o /dev/null
+\ir ../2026-11-07-recommendation-picks.sql
+\o
+select test.expect('recommendation-picks re-run: policies are unchanged',
+  test.policies(), :'policies');
+\echo -- writes, recommendation-picks re-run
 \ir hidden_writes_test.sql
 
 update public.years set released_at = '2026-12-25' where id = :'y2026';

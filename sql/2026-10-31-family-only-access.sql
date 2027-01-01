@@ -20,8 +20,8 @@
 --           email, and only once Supabase has confirmed that email
 --
 -- Hidden picks are respected: once sql/2027-01-01-hidden-picks.sql
--- has been run, re-running this file keeps unreleased picks and
--- titles hidden, and safe from edits by anyone who can't see them.
+-- has been run, re-running this file keeps all of that script's rules,
+-- including no access to the legacy books table.
 --
 -- Safe to run more than once, at any stage of the media_items
 -- migration: it applies rules to media_items and books only if
@@ -132,10 +132,18 @@ alter table public.recommendations enable row level security;
 -- ------------------------------------------------------------
 -- 3. books (legacy — skipped once migration Phase B drops the table)
 -- ------------------------------------------------------------
+-- Once hidden picks exist, books gets no policies, so nobody can reach
+-- it through the API: it holds copies of titles that may be hidden.
 do $$
 begin
   if to_regclass('public.books') is not null then
     execute 'alter table public.books enable row level security';
+  end if;
+  if to_regclass('public.books') is not null and not exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'recommendations'
+      and column_name = 'released_at'
+  ) then
     execute 'create policy books_select_family on public.books
       for select to authenticated using ((select private.is_family_member()))';
     execute 'create policy books_insert_family on public.books
@@ -167,12 +175,6 @@ create policy years_delete_admin on public.years
 -- 5. recommendations
 -- ------------------------------------------------------------
 -- Writes: your own recommendations, or anyone's if you are an admin.
-create policy recommendations_insert_own_or_admin on public.recommendations
-  for insert to authenticated
-  with check (
-    family_member_id = (select private.my_family_member_id())
-    or (select private.is_admin())
-  );
 -- Once hidden picks exist, keep these identical to the policies in
 -- sql/2027-01-01-hidden-picks.sql. Before that, they are the same as
 -- in sql/2026-11-07-recommendation-picks.sql.
@@ -192,6 +194,18 @@ begin
           or private.is_year_released(year_id)
         )
       );
+    create policy recommendations_insert_own_or_admin on public.recommendations
+      for insert to authenticated
+      with check (
+        (
+          family_member_id = (select private.my_family_member_id())
+          or ((select private.is_admin()) and private.is_year_released(year_id))
+        )
+        and exists (
+          select 1 from public.media_items m
+          where m.id = recommendations.media_item_id
+        )
+      );
     create policy recommendations_update_own_or_admin on public.recommendations
       for update to authenticated
       using (
@@ -202,8 +216,17 @@ begin
         )
       )
       with check (
-        family_member_id = (select private.my_family_member_id())
-        or (select private.is_admin())
+        (
+          family_member_id = (select private.my_family_member_id())
+          or (
+            (select private.is_admin())
+            and (released_at is not null or private.is_year_released(year_id))
+          )
+        )
+        and exists (
+          select 1 from public.media_items m
+          where m.id = recommendations.media_item_id
+        )
       );
     create policy recommendations_delete_own_or_admin on public.recommendations
       for delete to authenticated
@@ -217,6 +240,12 @@ begin
   else
     create policy recommendations_select_family on public.recommendations
       for select to authenticated using ((select private.is_family_member()));
+    create policy recommendations_insert_own_or_admin on public.recommendations
+      for insert to authenticated
+      with check (
+        family_member_id = (select private.my_family_member_id())
+        or (select private.is_admin())
+      );
     create policy recommendations_update_own_or_admin on public.recommendations
       for update to authenticated
       using (

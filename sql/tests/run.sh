@@ -71,6 +71,10 @@ insert into public.media_items (id, media_type, title) values
   ('00000000-0000-0000-0000-000000000e03', 'book', 'both'),
   ('00000000-0000-0000-0000-000000000e04', 'book', 'unpicked');
 
+-- The legacy copy of "new": same id, separate table
+insert into public.books (id, title, author) values
+  ('00000000-0000-0000-0000-000000000e02', 'new', 'Someone');
+
 insert into public.recommendations (id, media_item_id, family_member_id, year_id) values
   ('00000000-0000-0000-0000-000000000f01', '00000000-0000-0000-0000-000000000e01',
    '00000000-0000-0000-0000-0000000000a2', '00000000-0000-0000-0000-000000002025'),

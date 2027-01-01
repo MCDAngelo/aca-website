@@ -8,8 +8,10 @@
 --
 -- NOTE: sql/2026-10-31-family-only-access.sql defines the same
 -- own-or-admin policies, so the two scripts can be re-run in any order.
+-- Once sql/2027-01-01-hidden-picks.sql has run, its stricter policies
+-- apply instead, and re-running this script leaves them in place.
 --
--- Who can do what after this runs:
+-- Who can do what after this runs (before hidden picks):
 --   Family members: read everything; add, edit and delete ONLY
 --                   their own recommendations
 --   Admins:         add, edit and delete anyone's recommendations
@@ -82,37 +84,49 @@ grant execute on function private.my_family_member_id() to authenticated;
 -- ------------------------------------------------------------
 -- 5. Own-or-admin write policies (select policy is unchanged)
 -- ------------------------------------------------------------
+-- Skipped once sql/2027-01-01-hidden-picks.sql has run: it replaces
+-- these with stricter versions, which must stay in place.
 drop policy if exists recommendations_insert_family on public.recommendations;
 drop policy if exists recommendations_update_family on public.recommendations;
 drop policy if exists recommendations_delete_family on public.recommendations;
-drop policy if exists recommendations_insert_own_or_admin on public.recommendations;
-drop policy if exists recommendations_update_own_or_admin on public.recommendations;
-drop policy if exists recommendations_delete_own_or_admin on public.recommendations;
 
-create policy recommendations_insert_own_or_admin on public.recommendations
-  for insert to authenticated
-  with check (
-    family_member_id = (select private.my_family_member_id())
-    or (select private.is_admin())
-  );
+do $$
+begin
+  if not exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'recommendations'
+      and column_name = 'released_at'
+  ) then
+    drop policy if exists recommendations_insert_own_or_admin on public.recommendations;
+    drop policy if exists recommendations_update_own_or_admin on public.recommendations;
+    drop policy if exists recommendations_delete_own_or_admin on public.recommendations;
 
-create policy recommendations_update_own_or_admin on public.recommendations
-  for update to authenticated
-  using (
-    family_member_id = (select private.my_family_member_id())
-    or (select private.is_admin())
-  )
-  with check (
-    family_member_id = (select private.my_family_member_id())
-    or (select private.is_admin())
-  );
+    create policy recommendations_insert_own_or_admin on public.recommendations
+      for insert to authenticated
+      with check (
+        family_member_id = (select private.my_family_member_id())
+        or (select private.is_admin())
+      );
 
-create policy recommendations_delete_own_or_admin on public.recommendations
-  for delete to authenticated
-  using (
-    family_member_id = (select private.my_family_member_id())
-    or (select private.is_admin())
-  );
+    create policy recommendations_update_own_or_admin on public.recommendations
+      for update to authenticated
+      using (
+        family_member_id = (select private.my_family_member_id())
+        or (select private.is_admin())
+      )
+      with check (
+        family_member_id = (select private.my_family_member_id())
+        or (select private.is_admin())
+      );
+
+    create policy recommendations_delete_own_or_admin on public.recommendations
+      for delete to authenticated
+      using (
+        family_member_id = (select private.my_family_member_id())
+        or (select private.is_admin())
+      );
+  end if;
+end $$;
 
 commit;
 

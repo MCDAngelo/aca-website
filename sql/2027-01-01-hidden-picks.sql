@@ -13,11 +13,16 @@
 --            visible to the whole family
 --   Admins:  nothing extra. Hidden picks are hidden from them too.
 --
--- Who can change what: as before, except that nobody, admins
--- included, can edit, release or delete a pick or title that is
--- hidden from them. Members release their own picks; admins release
--- a whole year. (Deleting a visible title still deletes every pick
--- of it, hidden ones included.)
+-- Who can change what: as before, except that
+--   Nobody, admins included, can edit, release or delete a pick or
+--   title that is hidden from them, or pick a title they can't see.
+--   Admins can add picks for someone else only in a released year.
+--   Members release their own picks; admins release a whole year.
+--   (Deleting a visible title still deletes every pick of it, hidden
+--   ones included.)
+--
+-- The legacy books table, if it still exists, is closed to everyone
+-- because it holds copies of the same titles. Its data is kept.
 --
 -- The first run marks every year except the active one as released,
 -- and hides the active year's picks and the titles picked only then.
@@ -27,10 +32,9 @@
 --   sql/2026-10-31-family-only-access.sql,
 --   sql/database_migration_media_items.sql (Phase A) and
 --   sql/2026-11-07-recommendation-picks.sql.
--- Safe to run more than once, and in any order with
--- sql/2026-10-31-family-only-access.sql, which has the same rules.
--- If you ever re-run sql/2026-11-07-recommendation-picks.sql, run this
--- again afterwards: that script restores the older write rules.
+-- Safe to run more than once. Those scripts can be re-run after it
+-- too: they keep these rules in place. (Except the media_items
+-- migration, which only ever runs once.)
 -- Tests: bash sql/tests/run.sh
 -- ============================================================
 
@@ -190,14 +194,20 @@ alter table public.media_items
   alter column hidden_until_year_id set default private.default_hidden_year_id();
 
 -- ------------------------------------------------------------
--- 5. Policies (insert policies are unchanged)
+-- 5. Policies (insert on media_items is unchanged)
 -- ------------------------------------------------------------
 -- The update and delete policies repeat the visibility rule because
 -- Postgres skips select policies for a write that reads no columns,
 -- such as an update with no WHERE.
+-- The "exists ... media_items" checks run as the signed-in person, so
+-- they pass only for a title that person can see. Without them,
+-- picking a hidden title by its id would reveal it.
+-- The year check on admin inserts stops a duplicate-key error from
+-- giving away that someone already has a hidden pick.
 -- Keep these identical to sections 5 and 7 of
 -- sql/2026-10-31-family-only-access.sql.
 drop policy if exists recommendations_select_family on public.recommendations;
+drop policy if exists recommendations_insert_own_or_admin on public.recommendations;
 drop policy if exists recommendations_update_own_or_admin on public.recommendations;
 drop policy if exists recommendations_delete_own_or_admin on public.recommendations;
 drop policy if exists media_items_select_family on public.media_items;
@@ -213,6 +223,18 @@ create policy recommendations_select_family on public.recommendations
       or private.is_year_released(year_id)
     )
   );
+create policy recommendations_insert_own_or_admin on public.recommendations
+  for insert to authenticated
+  with check (
+    (
+      family_member_id = (select private.my_family_member_id())
+      or ((select private.is_admin()) and private.is_year_released(year_id))
+    )
+    and exists (
+      select 1 from public.media_items m
+      where m.id = recommendations.media_item_id
+    )
+  );
 create policy recommendations_update_own_or_admin on public.recommendations
   for update to authenticated
   using (
@@ -223,8 +245,17 @@ create policy recommendations_update_own_or_admin on public.recommendations
     )
   )
   with check (
-    family_member_id = (select private.my_family_member_id())
-    or (select private.is_admin())
+    (
+      family_member_id = (select private.my_family_member_id())
+      or (
+        (select private.is_admin())
+        and (released_at is not null or private.is_year_released(year_id))
+      )
+    )
+    and exists (
+      select 1 from public.media_items m
+      where m.id = recommendations.media_item_id
+    )
   );
 create policy recommendations_delete_own_or_admin on public.recommendations
   for delete to authenticated
@@ -247,17 +278,35 @@ create policy media_items_delete_admin on public.media_items
   for delete to authenticated
   using ((select private.is_admin()) and private.can_see_item(id, added_by));
 
+-- ------------------------------------------------------------
+-- 6. books (legacy): no policies, so no access through the API
+-- ------------------------------------------------------------
+do $$
+declare p record;
+begin
+  if to_regclass('public.books') is not null then
+    alter table public.books enable row level security;
+    for p in
+      select policyname from pg_policies
+      where schemaname = 'public' and tablename = 'books'
+    loop
+      execute format('drop policy %I on public.books', p.policyname);
+    end loop;
+  end if;
+end $$;
+
 commit;
 
 -- Tell the Supabase API about the new columns
 notify pgrst, 'reload schema';
 
 -- ------------------------------------------------------------
--- Verify: every select, update and delete policy should mention
--- is_year_released (recommendations) or can_see_item (media_items).
--- Every policy should be {authenticated}, none with qual = 'true'.
+-- Verify: every recommendations policy should mention
+-- is_year_released, and every media_items policy except insert should
+-- mention can_see_item. All should be {authenticated}, none with
+-- qual = 'true', and there should be none on books.
 -- ------------------------------------------------------------
-select tablename, policyname, cmd, roles, qual
+select tablename, policyname, cmd, roles, qual, with_check
 from pg_policies
-where schemaname = 'public' and tablename in ('recommendations', 'media_items')
+where schemaname = 'public' and tablename in ('recommendations', 'media_items', 'books')
 order by tablename, cmd;

@@ -75,7 +75,7 @@ create table public.recommendations (
 );
 
 -- ------------------------------------------------------------
--- 3. Assertion helper
+-- 3. Assertion helpers
 -- ------------------------------------------------------------
 -- Stops the run (ON_ERROR_STOP) unless actual and expected match.
 create schema test;
@@ -92,3 +92,33 @@ begin
   end if;
   return 'ok - ' || label;
 end $$;
+
+-- The statement must be refused by row-level security. Any other error,
+-- such as a duplicate key, is a failure: it would tell the person
+-- something about rows they can't see.
+create function test.expect_refused(label text, statement text)
+returns text
+language plpgsql
+as $$
+declare outcome text := 'it succeeded';
+begin
+  begin
+    execute statement;
+  exception when others then
+    if sqlstate = '42501' and sqlerrm like '%row-level security policy%' then
+      return 'ok - ' || label;
+    end if;
+    outcome := sqlerrm;
+  end;
+  raise exception 'FAILED: % (expected a row-level security error, got: %)', label, outcome;
+end $$;
+
+-- Every policy on the app's tables, as text, for comparing
+create function test.policies()
+returns text
+language sql
+as $$
+  select string_agg(p::text, E'\n' order by tablename, policyname)
+  from pg_policies p
+  where schemaname = 'public';
+$$;
