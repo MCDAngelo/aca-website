@@ -1,0 +1,210 @@
+-- ============================================================
+-- ACA Archive — Hidden picks (2027-01-01)
+-- ============================================================
+-- Keeps each person's picks, and the titles behind them, hidden from
+-- everyone else until they are released.
+--
+-- Who can see what after this runs:
+--   A pick:  its owner; the whole family once that pick, or its
+--            whole year, is released
+--   A title: whoever added it and anyone who has picked it; the
+--            whole family if it isn't marked hidden, once the year it
+--            is hidden until is released, or once any pick of it is
+--            visible to the whole family
+--   Admins:  nothing extra. Hidden picks are hidden from them too.
+--   Write rules are unchanged: members release their own picks,
+--   admins release a whole year.
+--
+-- The first run marks every year except the active one as released,
+-- and hides the active year's picks and the titles picked only then.
+-- Later runs never change what is released or hidden.
+--
+-- Run in Supabase -> SQL Editor, AFTER
+--   sql/2026-10-31-family-only-access.sql,
+--   sql/database_migration_media_items.sql (Phase A) and
+--   sql/2026-11-07-recommendation-picks.sql.
+-- Safe to run more than once, and in any order with
+-- sql/2026-10-31-family-only-access.sql, which has the same rules.
+-- Tests: bash sql/tests/run.sh
+-- ============================================================
+
+begin;
+
+-- ------------------------------------------------------------
+-- 1. Columns
+-- ------------------------------------------------------------
+alter table public.recommendations
+  add column if not exists released_at timestamptz;
+
+-- Added without defaults: a default here would be applied to every
+-- existing title and hide them all. Section 4 sets the defaults.
+alter table public.media_items
+  add column if not exists added_by uuid
+    references public.family_members(id) on delete set null,
+  add column if not exists hidden_until_year_id uuid
+    references public.years(id) on delete set null;
+
+-- ------------------------------------------------------------
+-- 2. First run only: years.released_at and the existing data
+-- ------------------------------------------------------------
+-- The column not existing yet is what marks a first run. Repeating
+-- this later could release a year that is meant to be hidden.
+do $$
+begin
+  if not exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'years'
+      and column_name = 'released_at'
+  ) then
+    alter table public.years add column released_at timestamptz;
+
+    update public.years
+    set released_at = coalesce(created_at, now())
+    where is_active is not true;
+
+    -- Titles picked in the active year and no other
+    update public.media_items m
+    set hidden_until_year_id = y.id
+    from public.years y
+    where y.is_active
+      and exists (
+        select 1 from public.recommendations r
+        where r.media_item_id = m.id and r.year_id = y.id
+      )
+      and not exists (
+        select 1 from public.recommendations r
+        where r.media_item_id = m.id and r.year_id <> y.id
+      );
+  end if;
+end $$;
+
+-- ------------------------------------------------------------
+-- 3. Helper functions
+-- ------------------------------------------------------------
+-- SECURITY DEFINER lets them look at picks the signed-in user can't
+-- see, and avoids the policies on recommendations and media_items
+-- calling each other.
+
+create or replace function private.is_year_released(p_year_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1 from public.years
+    where id = p_year_id and released_at is not null
+  );
+$$;
+
+-- Is this title visible to the whole family?
+create or replace function private.is_item_released(p_item_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1 from public.media_items m
+    where m.id = p_item_id
+      and (
+        m.hidden_until_year_id is null
+        or private.is_year_released(m.hidden_until_year_id)
+        or exists (
+          select 1 from public.recommendations r
+          where r.media_item_id = m.id
+            and (r.released_at is not null or private.is_year_released(r.year_id))
+        )
+      )
+  );
+$$;
+
+-- Has the signed-in member picked this title, in any year?
+create or replace function private.have_picked(p_item_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1 from public.recommendations
+    where media_item_id = p_item_id
+      and family_member_id = (select private.my_family_member_id())
+  );
+$$;
+
+-- The year a newly added title stays hidden until: the unreleased
+-- year, preferring the active one. Null if every year is released.
+create or replace function private.default_hidden_year_id()
+returns uuid
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select id from public.years
+  where released_at is null
+  order by is_active desc nulls last, academic_year desc
+  limit 1;
+$$;
+
+revoke execute on function private.is_year_released(uuid) from public, anon;
+revoke execute on function private.is_item_released(uuid) from public, anon;
+revoke execute on function private.have_picked(uuid) from public, anon;
+revoke execute on function private.default_hidden_year_id() from public, anon;
+grant execute on function private.is_year_released(uuid) to authenticated;
+grant execute on function private.is_item_released(uuid) to authenticated;
+grant execute on function private.have_picked(uuid) to authenticated;
+grant execute on function private.default_hidden_year_id() to authenticated;
+
+-- ------------------------------------------------------------
+-- 4. Defaults for titles added from now on
+-- ------------------------------------------------------------
+alter table public.media_items
+  alter column added_by set default private.my_family_member_id(),
+  alter column hidden_until_year_id set default private.default_hidden_year_id();
+
+-- ------------------------------------------------------------
+-- 5. Select policies (write policies are unchanged)
+-- ------------------------------------------------------------
+-- Keep these identical to sections 5 and 7 of
+-- sql/2026-10-31-family-only-access.sql.
+drop policy if exists recommendations_select_family on public.recommendations;
+drop policy if exists media_items_select_family on public.media_items;
+
+create policy recommendations_select_family on public.recommendations
+  for select to authenticated using (
+    (select private.is_family_member())
+    and (
+      family_member_id = (select private.my_family_member_id())
+      or released_at is not null
+      or private.is_year_released(year_id)
+    )
+  );
+create policy media_items_select_family on public.media_items
+  for select to authenticated using (
+    (select private.is_family_member())
+    and (
+      added_by = (select private.my_family_member_id())
+      or private.is_item_released(id)
+      or private.have_picked(id)
+    )
+  );
+
+commit;
+
+-- Tell the Supabase API about the new columns
+notify pgrst, 'reload schema';
+
+-- ------------------------------------------------------------
+-- Verify: the select policies on recommendations and media_items
+-- should mention is_year_released and is_item_released. Every policy
+-- should be {authenticated} and none should have qual = 'true'.
+-- ------------------------------------------------------------
+select tablename, policyname, cmd, roles, qual
+from pg_policies
+where schemaname = 'public' and tablename in ('recommendations', 'media_items')
+order by tablename, cmd;

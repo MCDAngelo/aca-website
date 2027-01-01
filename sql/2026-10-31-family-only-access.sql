@@ -7,14 +7,21 @@
 --
 -- Who can do what after this runs:
 --   Logged-out visitors / non-family accounts: nothing
---   Family members: read everything; add and edit media items
---                   (and books, if that legacy table still exists); add, edit and delete ONLY their
---                   own recommendations
+--   Family members: read everything, except other people's hidden
+--                   picks and titles (see below); add and edit media
+--                   items (and books, if that legacy table still
+--                   exists); add, edit and delete ONLY their own
+--                   recommendations
 --   Admins: also delete media items (and books), manage years and
 --           family members, and edit/delete anyone's recommendations
+--           they can see
 --   First-time login: a person can see and claim (link) ONLY the
 --           family_members row whose email matches their login
 --           email, and only once Supabase has confirmed that email
+--
+-- Hidden picks are respected: once sql/2027-01-01-hidden-picks.sql
+-- has been run, re-running this file keeps unreleased picks and
+-- titles hidden.
 --
 -- Safe to run more than once, at any stage of the media_items
 -- migration: it applies rules to media_items and books only if
@@ -159,8 +166,29 @@ create policy years_delete_admin on public.years
 -- ------------------------------------------------------------
 -- 5. recommendations
 -- ------------------------------------------------------------
-create policy recommendations_select_family on public.recommendations
-  for select to authenticated using ((select private.is_family_member()));
+-- Reads: once hidden picks exist, keep this policy identical to the one
+-- in sql/2027-01-01-hidden-picks.sql.
+do $$
+begin
+  if exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'recommendations'
+      and column_name = 'released_at'
+  ) then
+    create policy recommendations_select_family on public.recommendations
+      for select to authenticated using (
+        (select private.is_family_member())
+        and (
+          family_member_id = (select private.my_family_member_id())
+          or released_at is not null
+          or private.is_year_released(year_id)
+        )
+      );
+  else
+    create policy recommendations_select_family on public.recommendations
+      for select to authenticated using ((select private.is_family_member()));
+  end if;
+end $$;
 -- Writes: your own recommendations, or anyone's if you are an admin.
 -- (Same policies as the feature branch's recommendation-picks script,
 -- so re-running this file no longer loosens them.)
@@ -236,8 +264,25 @@ do $$
 begin
   if to_regclass('public.media_items') is not null then
     execute 'alter table public.media_items enable row level security';
-    execute 'create policy media_items_select_family on public.media_items
-      for select to authenticated using ((select private.is_family_member()))';
+    -- Same rule as sql/2027-01-01-hidden-picks.sql, once that has run
+    if exists (
+      select 1 from information_schema.columns
+      where table_schema = 'public' and table_name = 'recommendations'
+        and column_name = 'released_at'
+    ) then
+      execute 'create policy media_items_select_family on public.media_items
+        for select to authenticated using (
+          (select private.is_family_member())
+          and (
+            added_by = (select private.my_family_member_id())
+            or private.is_item_released(id)
+            or private.have_picked(id)
+          )
+        )';
+    else
+      execute 'create policy media_items_select_family on public.media_items
+        for select to authenticated using ((select private.is_family_member()))';
+    end if;
     execute 'create policy media_items_insert_family on public.media_items
       for insert to authenticated with check ((select private.is_family_member()))';
     execute 'create policy media_items_update_family on public.media_items
