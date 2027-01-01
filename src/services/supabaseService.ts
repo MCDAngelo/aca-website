@@ -123,6 +123,80 @@ export const getActiveYear = async (): Promise<Year | null> => {
   return data;
 };
 
+// ─── Releasing picks ─────────────────────────────────────────────────────────
+
+// RLS blocks a forbidden update silently (no error, zero rows), so count
+// the rows that came back.
+const requireChangedRows = ({ data, error }: { data: unknown[] | null; error: unknown }) => {
+  if (error) throw error;
+  if (!data || data.length === 0) {
+    throw new Error('Nothing was changed. You may not have permission, or it was already done.');
+  }
+};
+
+const setReleasedAt = async (
+  table: 'recommendations' | 'years',
+  id: string,
+  releasedAt: string | null
+): Promise<void> => {
+  requireChangedRows(
+    await supabase.from(table).update({ released_at: releasedAt }).eq('id', id).select('id')
+  );
+};
+
+export const releasePick = (id: string): Promise<void> =>
+  setReleasedAt('recommendations', id, new Date().toISOString());
+
+export const hidePick = (id: string): Promise<void> =>
+  setReleasedAt('recommendations', id, null);
+
+export const releaseMyPicks = async (yearId: string, memberId: string): Promise<void> => {
+  requireChangedRows(
+    await supabase
+      .from('recommendations')
+      .update({ released_at: new Date().toISOString() })
+      .eq('year_id', yearId)
+      .eq('family_member_id', memberId)
+      .is('released_at', null)
+      .select('id')
+  );
+};
+
+export const releaseYear = (yearId: string): Promise<void> =>
+  setReleasedAt('years', yearId, new Date().toISOString());
+
+export const unreleaseYear = (yearId: string): Promise<void> =>
+  setReleasedAt('years', yearId, null);
+
+// ─── Duplicate titles (admin only) ───────────────────────────────────────────
+
+// Moves every pick of dropId to keepId, then deletes dropId.
+export const mergeMediaItems = async (keepId: string, dropId: string): Promise<void> => {
+  const { error } = await supabase.rpc('merge_media_items', {
+    p_keep_id: keepId,
+    p_drop_id: dropId,
+  });
+  if (error) throw error;
+};
+
+export const getNotDuplicates = async (): Promise<{ item_a: string; item_b: string }[]> => {
+  const { data, error } = await supabase
+    .from('media_item_not_duplicates')
+    .select('item_a, item_b');
+  if (error) throw error;
+  return data || [];
+};
+
+export const markNotDuplicates = async (idA: string, idB: string): Promise<void> => {
+  // The table stores each pair once, smaller id first
+  const [item_a, item_b] = [idA, idB].sort();
+  const { error } = await supabase
+    .from('media_item_not_duplicates')
+    .insert({ item_a, item_b });
+  // Already marked is what the caller wanted
+  if (error && error.code !== UNIQUE_VIOLATION) throw error;
+};
+
 // ─── Recommendations ─────────────────────────────────────────────────────────
 
 const RECOMMENDATION_SELECT = `

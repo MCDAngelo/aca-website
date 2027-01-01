@@ -49,6 +49,8 @@ export interface MediaItem {
   external_url?: string;
   external_id?: string;
   metadata?: ItemMetadata;
+  added_by?: string | null; // family member id
+  hidden_until_year_id?: string | null; // null: visible to the whole family
   created_at: string;
 }
 
@@ -83,6 +85,7 @@ export interface Year {
   id: string;
   academic_year: string;
   is_active: boolean;
+  released_at?: string | null; // set: every pick of the year is visible
   created_at: string;
 }
 
@@ -94,6 +97,7 @@ export interface Recommendation {
   is_main_pick: boolean;
   notes?: string;
   rating?: number;
+  released_at?: string | null; // set: visible before its year is released
   created_at: string;
   updated_at?: string;
   media_item?: MediaItem;
