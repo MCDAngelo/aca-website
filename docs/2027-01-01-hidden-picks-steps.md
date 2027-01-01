@@ -174,6 +174,11 @@ Use two different browsers (or one normal and one private window), each signed i
 7. **Account B:** refresh. Both are gone again.
 8. Clean up: **Account A** presses **Release** once more. The admin opens the title and presses **Delete** (top of the page), which removes the title and its test pick.
 
+Then two quick checks of signing in:
+
+- Switch to another browser tab for a few seconds, come back, and open a few pages. They should load normally.
+- Sign out, then reload the page. You should still be signed out.
+
 If account B ever sees something that should be hidden, stop and tell Claude what and where.
 
 ## 6. Release day
