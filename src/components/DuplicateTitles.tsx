@@ -17,6 +17,7 @@ interface DuplicateTitlesProps {
   items: MediaItem[];
   recommendations: Recommendation[];
   years: Year[];
+  loadFailed?: boolean; // any of the three above
 }
 
 const MERGE_CONFIRM =
@@ -31,7 +32,12 @@ const addedOn = (item: MediaItem) =>
     year: 'numeric',
   });
 
-const DuplicateTitles: React.FC<DuplicateTitlesProps> = ({ items, recommendations, years }) => {
+const DuplicateTitles: React.FC<DuplicateTitlesProps> = ({
+  items,
+  recommendations,
+  years,
+  loadFailed = false,
+}) => {
   const queryClient = useQueryClient();
   // Pair key to the id of the copy to keep, where it isn't the older one
   const [keepIds, setKeepIds] = useState<Record<string, string>>({});
@@ -67,7 +73,7 @@ const DuplicateTitles: React.FC<DuplicateTitlesProps> = ({ items, recommendation
     [items, recommendations, years, dismissed]
   );
 
-  if (!dismissed && !isError) return null;
+  if (!dismissed && !isError && !loadFailed) return null;
 
   const busy = merge.isPending || dismiss.isPending;
 
@@ -89,7 +95,7 @@ const DuplicateTitles: React.FC<DuplicateTitlesProps> = ({ items, recommendation
   return (
     <div className="mt-8 bg-library-cream border border-library-wood rounded-lg shadow-md p-6">
       <h2 className="text-xl font-bold text-library-brown mb-4">Possible duplicates</h2>
-      {!dismissed ? (
+      {loadFailed || !dismissed ? (
         <p className="text-library-burgundy">Couldn't load the list of possible duplicates.</p>
       ) : pairs.length === 0 ? (
         <p className="text-library-saddle">No likely duplicates found.</p>

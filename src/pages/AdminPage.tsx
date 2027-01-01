@@ -25,19 +25,27 @@ const AdminPage: React.FC = () => {
     enabled: !!user && isAdmin,
   });
 
-  const { data: years = [], isLoading: yearsLoading } = useQuery({
+  const { data: years = [], isLoading: yearsLoading, isError: yearsFailed } = useQuery({
     queryKey: ['years'],
     queryFn: getYears,
     enabled: !!user && isAdmin,
   });
 
-  const { data: mediaItems = [], isLoading: mediaItemsLoading } = useQuery({
+  const {
+    data: mediaItems = [],
+    isLoading: mediaItemsLoading,
+    isError: mediaItemsFailed,
+  } = useQuery({
     queryKey: ['media_items'],
     queryFn: () => getMediaItems(),
     enabled: !!user && isAdmin,
   });
 
-  const { data: recommendations = [], isLoading: recommendationsLoading } = useQuery({
+  const {
+    data: recommendations = [],
+    isLoading: recommendationsLoading,
+    isError: recommendationsFailed,
+  } = useQuery({
     queryKey: ['recommendations'],
     queryFn: getRecommendations,
     enabled: !!user && isAdmin,
@@ -174,7 +182,12 @@ const AdminPage: React.FC = () => {
         ))}
       </div>
       
-      <DuplicateTitles items={mediaItems} recommendations={recommendations} years={years} />
+      <DuplicateTitles
+        items={mediaItems}
+        recommendations={recommendations}
+        years={years}
+        loadFailed={mediaItemsFailed || recommendationsFailed || yearsFailed}
+      />
 
       <div className="mt-8 bg-white rounded-lg shadow-md p-6">
         <h2 className="text-xl font-bold text-gray-800 mb-4">Quick Stats</h2>
