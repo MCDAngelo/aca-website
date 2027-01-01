@@ -1,4 +1,4 @@
-import { MediaItem, MediaType, isOtherMetadata } from '../types';
+import { ItemMetadata, MediaItem, MediaType, isMusicMetadata, isOtherMetadata } from '../types';
 
 export const MEDIA_TYPE_LABELS: Record<MediaType, string> = {
   book: 'Book',
@@ -8,7 +8,14 @@ export const MEDIA_TYPE_LABELS: Record<MediaType, string> = {
   generic: 'Other',
 };
 
-export const getMediaBadgeLabel = (item: Pick<MediaItem, 'media_type' | 'metadata'>): string => {
+// Tells an album apart from a song in search results; null for anything else.
+export const getMusicKindLabel = (metadata: ItemMetadata | undefined): string | null => {
+  if (!isMusicMetadata(metadata) || !metadata.music_kind) return null;
+  if (metadata.music_kind === 'album') return 'Album';
+  return metadata.album ? `Song from ${metadata.album}` : 'Song';
+};
+
+export const getMediaBadgeLabel =(item: Pick<MediaItem, 'media_type' | 'metadata'>): string => {
   if (item.media_type === 'generic' && isOtherMetadata(item.metadata)) {
     const kind = item.metadata.kind?.trim();
     if (kind) return kind;

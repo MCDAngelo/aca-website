@@ -95,6 +95,45 @@ describe('MediaForm', () => {
     );
   });
 
+  it('labels music results as album or song and submits the picked album', async () => {
+    mockRunSearch.mockResolvedValue([
+      {
+        media_type: 'music',
+        title: 'Abbey Road',
+        creator: 'The Beatles',
+        metadata: { apple_id: '9', music_kind: 'album' },
+        external_id: '9',
+      },
+      {
+        media_type: 'music',
+        title: 'Come Together',
+        creator: 'The Beatles',
+        metadata: { apple_id: '1', music_kind: 'song', album: 'Abbey Road (Remastered)' },
+        external_id: '1',
+      },
+    ]);
+    const onSubmit = jest.fn();
+    render(<MediaForm onSubmit={onSubmit} isLoading={false} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Music' }));
+    fireEvent.change(screen.getByPlaceholderText('Search by album or song...'), {
+      target: { value: 'abbey road' },
+    });
+
+    expect(await screen.findByText('Album', {}, { timeout: 2000 })).toBeTruthy();
+    expect(screen.getByText('Song from Abbey Road (Remastered)')).toBeTruthy();
+
+    fireEvent.click(screen.getByText('Abbey Road'));
+    fireEvent.click(screen.getByRole('button', { name: 'Add to Collection' }));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalled());
+    expect(onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: 'Abbey Road',
+        metadata: { apple_id: '9', music_kind: 'album' },
+        external_id: '9',
+      })
+    );
+  });
+
   it('edit mode keeps initial values', async () => {
     const onSubmit = jest.fn();
     const { container } = render(

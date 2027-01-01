@@ -6,7 +6,7 @@ import { normaliseText, PlannedNewItem } from './recommendationImport';
 export const LOOKUP_DELAY_MS: Record<MediaType, number> = {
   book: 300,
   film_tv: 300,
-  music: 6000,
+  music: 9000, // up to three iTunes requests each, about 20 a minute allowed
   podcast: 3000,
   generic: 0,
 };

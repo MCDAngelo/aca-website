@@ -6,6 +6,7 @@ import ImageUploader from './ImageUploader';
 import { uploadBookCover } from '../services/storageService';
 import { runSearch } from '../services/mediaSearch';
 import { logger } from '../utils/logger';
+import { getMusicKindLabel } from '../utils/mediaLabels';
 import { SEARCH_CONFIG } from '../config/constants';
 
 interface MediaFormProps {
@@ -211,7 +212,7 @@ const MediaForm: React.FC<MediaFormProps> = ({
               mediaType === 'book'
                 ? 'Search by title or author...'
                 : mediaType === 'music'
-                ? 'Search by song or album...'
+                ? 'Search by album or song...'
                 : 'Search by title...'
             }
             className="w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-library-teal"
@@ -238,6 +239,11 @@ const MediaForm: React.FC<MediaFormProps> = ({
                     <p className="font-medium text-library-brown">{result.title}</p>
                     {result.creator && (
                       <p className="text-sm text-library-wood">{result.creator}</p>
+                    )}
+                    {getMusicKindLabel(result.metadata) && (
+                      <p className="text-xs font-medium text-library-teal">
+                        {getMusicKindLabel(result.metadata)}
+                      </p>
                     )}
                     {result.release_year && (
                       <p className="text-xs text-library-saddle">{result.release_year}</p>
