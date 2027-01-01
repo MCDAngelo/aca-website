@@ -48,6 +48,13 @@ const RecommendationPanel: React.FC<RecommendationPanelProps> = ({
   const visibleOnSave =
     !!selectedYear?.released_at || (!yearChanged && !!editingRec?.released_at);
 
+  // An admin can't move someone else's pick to an unreleased year: it would be
+  // hidden from them, and the database refuses that
+  const yearOptions =
+    editingRec && editingRec.family_member_id !== familyMember?.id
+      ? years.filter((y) => y.released_at || y.id === editingRec.year_id)
+      : years;
+
   // A save or delete can also change whether the title itself is visible
   const refreshPicks = () => {
     queryClient.invalidateQueries({ queryKey: ['recommendations'] });
@@ -196,7 +203,7 @@ const RecommendationPanel: React.FC<RecommendationPanelProps> = ({
               }}
               className="border border-gray-300 rounded-md px-3 py-2 text-sm"
             >
-              {years.map((y) => (
+              {yearOptions.map((y) => (
                 <option key={y.id} value={y.id}>
                   {y.academic_year}
                 </option>

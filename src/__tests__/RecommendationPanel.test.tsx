@@ -253,4 +253,79 @@ describe('RecommendationPanel', () => {
     renderPanel();
     expect(await screen.findAllByRole('button', { name: 'Release' })).toHaveLength(1);
   });
+
+  describe('year choices', () => {
+    // 2026 (active) and 2024 are unreleased, 2025 is released
+    beforeEach(() =>
+      (getYears as jest.Mock).mockResolvedValue([
+        years[0],
+        { ...years[1], released_at: '2025-12-01T00:00:00Z' },
+        { id: 'y0', academic_year: '2024', is_active: false },
+      ])
+    );
+
+    const ALL_YEARS = ['2026', '2025', '2024'];
+
+    const offeredYears = () => screen.getAllByRole('option').map((o) => o.textContent);
+
+    const edit = async (ownerId: string, yearId: string, isAdmin: boolean) => {
+      (useAuth as jest.Mock).mockReturnValue({
+        familyMember: { id: 'm1', name: 'Maria' },
+        isAdmin,
+      });
+      (getRecommendationsByMediaItem as jest.Mock).mockResolvedValue([
+        { ...myPick(), family_member_id: ownerId, year_id: yearId },
+      ]);
+      renderPanel();
+      fireEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+      await screen.findByRole('option', { name: '2025' });
+    };
+
+    it.each([
+      ['y2', ['2026', '2025']],
+      ['y1', ['2025']],
+      ['y0', ['2025', '2024']],
+    ])(
+      "offers released years and the current one (%s) on someone else's pick",
+      async (yearId, offered) => {
+        await edit('m2', yearId, true);
+        expect(offeredYears()).toEqual(offered);
+        expect(screen.getByLabelText('Year')).toHaveValue(yearId);
+      }
+    );
+
+    it('keeps the current year on offer after choosing another', async () => {
+      await edit('m2', 'y2', true);
+      chooseYear('y1');
+      expect(offeredYears()).toEqual(['2026', '2025']);
+    });
+
+    it.each([
+      ['an admin', true],
+      ['a member', false],
+    ])('offers every year to %s editing their own pick', async (_who, isAdmin) => {
+      await edit('m1', 'y2', isAdmin);
+      expect(offeredYears()).toEqual(ALL_YEARS);
+    });
+
+    it.each([
+      ['an admin', true],
+      ['a member', false],
+    ])('offers every year to %s creating a pick', async (_who, isAdmin) => {
+      (useAuth as jest.Mock).mockReturnValue({
+        familyMember: { id: 'm1', name: 'Maria' },
+        isAdmin,
+      });
+      renderPanel();
+      await openForm();
+      expect(offeredYears()).toEqual(ALL_YEARS);
+    });
+
+    it('restores every year after cancelling the edit', async () => {
+      await edit('m2', 'y2', true);
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      fireEvent.click(screen.getByText('Recommend this'));
+      expect(offeredYears()).toEqual(ALL_YEARS);
+    });
+  });
 });
