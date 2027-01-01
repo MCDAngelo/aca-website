@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import Button from '../components/Button';
+import DuplicateTitles from '../components/DuplicateTitles';
 import { useQuery } from '@tanstack/react-query';
 import { getFamilyMembers, getYears, getMediaItems, getRecommendations } from '../services/supabaseService';
 
@@ -173,6 +174,8 @@ const AdminPage: React.FC = () => {
         ))}
       </div>
       
+      <DuplicateTitles items={mediaItems} recommendations={recommendations} years={years} />
+
       <div className="mt-8 bg-white rounded-lg shadow-md p-6">
         <h2 className="text-xl font-bold text-gray-800 mb-4">Quick Stats</h2>
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
