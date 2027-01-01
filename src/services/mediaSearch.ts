@@ -24,9 +24,10 @@ export const runSearch = async (
       return (await searchTmdb(term)).slice(0, 5).map(convertTmdbToMediaItem);
     case 'music': {
       const { songs, albums } = await searchMusic(term);
+      // Albums first: they are the usual pick. The importer takes the first match too.
       return [
+        ...albums.slice(0, 5).map(convertItunesAlbumToMediaItem),
         ...songs.slice(0, 3).map(convertItunesSongToMediaItem),
-        ...albums.slice(0, 3).map(convertItunesAlbumToMediaItem),
       ];
     }
     case 'podcast':
