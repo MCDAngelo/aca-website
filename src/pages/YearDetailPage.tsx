@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { getRecommendationsByYear, getYears } from '../services/supabaseService';
@@ -15,16 +15,26 @@ import { Year } from '../types';
 const YearDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { user, familyMember, isAdmin } = useAuth();
-  
+  const { user, familyMember, isAdmin, isLoading: authLoading } = useAuth();
+
+  useEffect(() => {
+    if (!authLoading && (!user || !familyMember)) navigate('/login');
+  }, [user, familyMember, authLoading, navigate]);
+
+  const isMember = !!user && !!familyMember;
   const { data: recommendations = [], isLoading } = useQuery({
     queryKey: ['recommendations', id],
     queryFn: () => id ? getRecommendationsByYear(id) : Promise.resolve([]),
-    enabled: !!id,
+    enabled: !!id && isMember,
   });
 
-  const { data: years = [] } = useQuery({ queryKey: ['years'], queryFn: getYears });
+  const { data: years = [], isError: yearsFailed } = useQuery({
+    queryKey: ['years'],
+    queryFn: getYears,
+    enabled: isMember,
+  });
   const year = years.find((y) => y.id === id);
+  const isUnreleased = !!year && !year.released_at;
   const { releaseMine, releaseYear, unreleaseYear } = useReleaseActions();
 
   const recommendationsByMember = groupRecommendationsByMember(recommendations);
@@ -51,6 +61,14 @@ const YearDetailPage: React.FC = () => {
       unreleaseYear.mutate(yearId);
     }
   };
+
+  if (authLoading || !user || !familyMember) {
+    return (
+      <div className="flex justify-center items-center h-64">
+        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-library-teal"></div>
+      </div>
+    );
+  }
 
   return (
     <div>
@@ -105,7 +123,13 @@ const YearDetailPage: React.FC = () => {
         </div>
       </div>
 
-      {year && !year.released_at && (
+      {yearsFailed && (
+        <p className="mb-6 text-library-burgundy">
+          Couldn't load this year's details. Please refresh the page.
+        </p>
+      )}
+
+      {isUnreleased && (
         <p className="mb-6 text-library-brown">
           Picks for this year are hidden until they're released. Only you can see your own hidden picks.
         </p>
@@ -145,8 +169,14 @@ const YearDetailPage: React.FC = () => {
         </div>
       ) : (
         <div className="text-center p-12 bg-white rounded-lg shadow">
-          <p className="text-xl font-semibold text-gray-700 mb-2">No recommendations for this year</p>
-          <p className="text-gray-600">Recommendations will appear here once they are added.</p>
+          <p className="text-xl font-semibold text-gray-700 mb-2">
+            {isUnreleased ? 'No picks to show yet' : 'No recommendations for this year'}
+          </p>
+          <p className="text-gray-600">
+            {isUnreleased
+              ? "Picks will appear here once they're released."
+              : 'Recommendations will appear here once they are added.'}
+          </p>
         </div>
       )}
     </div>

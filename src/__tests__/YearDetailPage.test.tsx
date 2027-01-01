@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import YearDetailPage from '../pages/YearDetailPage';
@@ -58,6 +58,20 @@ const pick = (
   year: year(yearReleasedAt),
 });
 
+const renderRoutes = () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={['/years/y1']}>
+        <Routes>
+          <Route path="/years/:id" element={<YearDetailPage />} />
+          <Route path="/login" element={<p>Login page</p>} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>
+  );
+};
+
 const renderPage = ({
   isAdmin = false,
   years = [year()],
@@ -70,16 +84,7 @@ const renderPage = ({
   });
   (getYears as jest.Mock).mockResolvedValue(years);
   (getRecommendationsByYear as jest.Mock).mockResolvedValue(picks);
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={['/years/y1']}>
-        <Routes>
-          <Route path="/years/:id" element={<YearDetailPage />} />
-        </Routes>
-      </MemoryRouter>
-    </QueryClientProvider>
-  );
+  return renderRoutes();
 };
 
 // Both queries have settled once the heading and the list area are filled in
@@ -91,6 +96,70 @@ const loaded = async () => {
 };
 
 const button = (name: string) => screen.queryByRole('button', { name });
+
+const flush = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
+
+describe('YearDetailPage access', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    (getYears as jest.Mock).mockResolvedValue([year()]);
+    (getRecommendationsByYear as jest.Mock).mockResolvedValue([]);
+  });
+
+  it('sends signed-out visitors to the login page without fetching', async () => {
+    (useAuth as jest.Mock).mockReturnValue({
+      user: null, familyMember: null, isAdmin: false, isLoading: false,
+    });
+    renderRoutes();
+    await screen.findByText('Login page');
+    expect(getRecommendationsByYear).not.toHaveBeenCalled();
+    expect(getYears).not.toHaveBeenCalled();
+  });
+
+  it('waits for auth to load before fetching or redirecting', async () => {
+    (useAuth as jest.Mock).mockReturnValue({
+      user: { id: 'u1' }, familyMember: null, isAdmin: false, isLoading: true,
+    });
+    renderRoutes();
+    await flush();
+    expect(screen.queryByText('Login page')).not.toBeInTheDocument();
+    expect(getRecommendationsByYear).not.toHaveBeenCalled();
+    expect(getYears).not.toHaveBeenCalled();
+  });
+});
+
+describe('YearDetailPage messages', () => {
+  beforeEach(() => jest.clearAllMocks());
+
+  const LOAD_ERROR = "Couldn't load this year's details. Please refresh the page.";
+
+  it('says picks will appear once released when none are visible yet', async () => {
+    renderPage();
+    await loaded();
+    expect(screen.getByText('No picks to show yet')).toBeInTheDocument();
+    expect(
+      screen.getByText("Picks will appear here once they're released.")
+    ).toBeInTheDocument();
+    expect(screen.queryByText('No recommendations for this year')).not.toBeInTheDocument();
+    expect(screen.queryByText(LOAD_ERROR)).not.toBeInTheDocument();
+  });
+
+  it('says a released year with no picks has none', async () => {
+    renderPage({ years: [year(DATE)] });
+    await loaded();
+    expect(screen.getByText('No recommendations for this year')).toBeInTheDocument();
+    expect(
+      screen.getByText('Recommendations will appear here once they are added.')
+    ).toBeInTheDocument();
+    expect(screen.queryByText('No picks to show yet')).not.toBeInTheDocument();
+  });
+
+  it("says when the year's details could not be loaded", async () => {
+    renderPage({ isAdmin: true, years: Promise.reject(new Error('boom')) as any });
+    expect(await screen.findByText(LOAD_ERROR)).toBeInTheDocument();
+    expect(button('Release all picks')).not.toBeInTheDocument();
+  });
+});
 
 describe('YearDetailPage release buttons', () => {
   beforeEach(() => {
@@ -134,6 +203,13 @@ describe('YearDetailPage release buttons', () => {
   it('has no "Release all mine" when the member has nothing hidden', async () => {
     renderPage({ picks: [pick('m1', DATE)] });
     await loaded();
+    expect(button('Release all mine')).not.toBeInTheDocument();
+  });
+
+  it('has no "Release all mine" when the only hidden pick is someone else\'s', async () => {
+    renderPage({ picks: [pick('m2')] });
+    await loaded();
+    expect(screen.getByText("m2's Recommendations")).toBeInTheDocument();
     expect(button('Release all mine')).not.toBeInTheDocument();
   });
 
