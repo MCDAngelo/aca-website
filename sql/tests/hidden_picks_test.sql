@@ -214,6 +214,7 @@ select test.expect('2026 is still unreleased',
 rollback;
 
 \ir hidden_writes_test.sql
+\ir merge_test.sql
 
 -- ------------------------------------------------------------
 -- Admin releases the year, then undoes it

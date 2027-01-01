@@ -113,6 +113,35 @@ begin
   raise exception 'FAILED: % (expected a row-level security error, got: %)', label, outcome;
 end $$;
 
+-- The statement must fail with exactly this message
+create function test.expect_error(label text, statement text, message text)
+returns text
+language plpgsql
+as $$
+declare outcome text := 'it succeeded';
+begin
+  begin
+    execute statement;
+  exception when others then
+    if sqlerrm = message then
+      return 'ok - ' || label;
+    end if;
+    outcome := sqlerrm;
+  end;
+  raise exception 'FAILED: % (expected the error "%", got: %)', label, message, outcome;
+end $$;
+
+-- Every title and pick, as text, for comparing
+create function test.titles_and_picks()
+returns text
+language plpgsql -- not sql, which would need media_items to exist already
+as $$
+begin
+  return concat_ws(E'\n',
+    (select string_agg(m::text, E'\n' order by id) from public.media_items m),
+    (select string_agg(r::text, E'\n' order by id) from public.recommendations r));
+end $$;
+
 -- Every policy on the app's tables, as text, for comparing
 create function test.policies()
 returns text
