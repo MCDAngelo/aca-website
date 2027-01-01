@@ -77,7 +77,9 @@ describe('MediaDetailPage delete', () => {
     const confirm = jest.spyOn(window, 'confirm').mockReturnValue(true);
     renderPage();
     fireEvent.click(await screen.findByRole('button', { name: 'Delete' }));
-    expect(confirm.mock.calls[0][0]).toMatch(/Test Book/);
+    expect(confirm).toHaveBeenCalledWith(
+      'Delete "Test Book"? This also deletes every recommendation of it, including any that are still hidden, and cannot be undone.'
+    );
     await screen.findByText('Collection page');
     expect(deleteMediaItem).toHaveBeenCalledWith('i1');
     expect(showSuccess).toHaveBeenCalled();

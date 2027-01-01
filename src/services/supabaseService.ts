@@ -125,12 +125,22 @@ export const getActiveYear = async (): Promise<Year | null> => {
 
 // ─── Releasing picks ─────────────────────────────────────────────────────────
 
+export class NothingChangedError extends Error {
+  constructor(
+    message = 'Nothing was changed. You may not have permission, or it was already done.'
+  ) {
+    super(message);
+    this.name = 'NothingChangedError';
+    Object.setPrototypeOf(this, NothingChangedError.prototype);
+  }
+}
+
 // RLS blocks a forbidden update silently (no error, zero rows), so count
 // the rows that came back.
 const requireChangedRows = ({ data, error }: { data: unknown[] | null; error: unknown }) => {
   if (error) throw error;
   if (!data || data.length === 0) {
-    throw new Error('Nothing was changed. You may not have permission, or it was already done.');
+    throw new NothingChangedError();
   }
 };
 

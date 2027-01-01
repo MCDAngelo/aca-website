@@ -44,7 +44,7 @@ const MediaDetailPage: React.FC = () => {
   const handleDelete = () => {
     if (!item) return;
     const ok = window.confirm(
-      `Delete "${item.title}"? This also deletes every recommendation of it, and cannot be undone.`
+      `Delete "${item.title}"? This also deletes every recommendation of it, including any that are still hidden, and cannot be undone.`
     );
     if (ok) deleteMutation.mutate(item.id);
   };

@@ -1,6 +1,7 @@
 import { supabase } from '../supabase';
 import {
   DuplicateRecommendationError,
+  NothingChangedError,
   createRecommendation,
   createRecommendations,
   deleteMediaItem,
@@ -150,6 +151,11 @@ describe('releasing picks and years', () => {
     ['releaseYear', () => releaseYear('y1')],
     ['unreleaseYear', () => unreleaseYear('y1')],
   ];
+
+  it('reports an unchanged row as a NothingChangedError', async () => {
+    mockQuery({ data: [], error: null });
+    await expect(releasePick('r1')).rejects.toBeInstanceOf(NothingChangedError);
+  });
 
   it.each(calls)('%s throws when no row changed', async (_name, call) => {
     mockQuery({ data: [], error: null });
