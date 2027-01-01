@@ -204,6 +204,15 @@ describe('checkImportRows unreleased years', () => {
     });
   });
 
+  it("plans no new title for another member's refused row", () => {
+    const result = checkImportRows(
+      [row({ year: '2026', title: 'Brand New' })],
+      ctx({ years: [unreleased], currentMemberId: 'admin' })
+    );
+    expect(result.rows[0].status).toBe('error');
+    expect(result.newItems).toEqual([]);
+  });
+
   it("accepts the admin's own row", () => {
     expect(check({}, 'm1').status).toBe('ready');
     expect(check({ title: 'Brand New' }, 'm1').status).toBe('new_item');
