@@ -134,21 +134,28 @@ const requireChangedRows = ({ data, error }: { data: unknown[] | null; error: un
   }
 };
 
-const setReleasedAt = async (
-  table: 'recommendations' | 'years',
-  id: string,
-  releasedAt: string | null
-): Promise<void> => {
+// Releasing only matches rows that are still hidden, so a repeat can't
+// replace the original release date.
+const release = async (table: 'recommendations' | 'years', id: string): Promise<void> => {
   requireChangedRows(
-    await supabase.from(table).update({ released_at: releasedAt }).eq('id', id).select('id')
+    await supabase
+      .from(table)
+      .update({ released_at: new Date().toISOString() })
+      .eq('id', id)
+      .is('released_at', null)
+      .select('id')
   );
 };
 
-export const releasePick = (id: string): Promise<void> =>
-  setReleasedAt('recommendations', id, new Date().toISOString());
+const unrelease = async (table: 'recommendations' | 'years', id: string): Promise<void> => {
+  requireChangedRows(
+    await supabase.from(table).update({ released_at: null }).eq('id', id).select('id')
+  );
+};
 
-export const hidePick = (id: string): Promise<void> =>
-  setReleasedAt('recommendations', id, null);
+export const releasePick = (id: string): Promise<void> => release('recommendations', id);
+
+export const hidePick = (id: string): Promise<void> => unrelease('recommendations', id);
 
 export const releaseMyPicks = async (yearId: string, memberId: string): Promise<void> => {
   requireChangedRows(
@@ -162,11 +169,9 @@ export const releaseMyPicks = async (yearId: string, memberId: string): Promise<
   );
 };
 
-export const releaseYear = (yearId: string): Promise<void> =>
-  setReleasedAt('years', yearId, new Date().toISOString());
+export const releaseYear = (yearId: string): Promise<void> => release('years', yearId);
 
-export const unreleaseYear = (yearId: string): Promise<void> =>
-  setReleasedAt('years', yearId, null);
+export const unreleaseYear = (yearId: string): Promise<void> => unrelease('years', yearId);
 
 // ─── Duplicate titles (admin only) ───────────────────────────────────────────
 

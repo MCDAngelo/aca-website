@@ -99,6 +99,7 @@ describe('releasing picks and years', () => {
       released_at: expect.stringMatching(ISO_TIMESTAMP),
     });
     expect(q.eq).toHaveBeenCalledWith('id', 'r1');
+    expect(q.is).toHaveBeenCalledWith('released_at', null);
   });
 
   it('hidePick clears released_at', async () => {
@@ -107,6 +108,7 @@ describe('releasing picks and years', () => {
     expect(supabase.from).toHaveBeenCalledWith('recommendations');
     expect(q.update).toHaveBeenCalledWith({ released_at: null });
     expect(q.eq).toHaveBeenCalledWith('id', 'r1');
+    expect(q.is).not.toHaveBeenCalled();
   });
 
   it("releaseMyPicks releases only the member's hidden picks of that year", async () => {
@@ -129,6 +131,7 @@ describe('releasing picks and years', () => {
       released_at: expect.stringMatching(ISO_TIMESTAMP),
     });
     expect(q.eq).toHaveBeenCalledWith('id', 'y1');
+    expect(q.is).toHaveBeenCalledWith('released_at', null);
   });
 
   it('unreleaseYear clears released_at on the year', async () => {
@@ -137,6 +140,7 @@ describe('releasing picks and years', () => {
     expect(supabase.from).toHaveBeenCalledWith('years');
     expect(q.update).toHaveBeenCalledWith({ released_at: null });
     expect(q.eq).toHaveBeenCalledWith('id', 'y1');
+    expect(q.is).not.toHaveBeenCalled();
   });
 
   const calls: [string, () => Promise<void>][] = [
