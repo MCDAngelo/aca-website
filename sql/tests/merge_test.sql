@@ -179,6 +179,85 @@ select test.expect('metadata is combined, preferring the kept title''s',
   '{"isbn": "kept", "page_count": 5}'::jsonb);
 rollback;
 
+-- Nulls inside the metadata count as missing
+begin;
+insert into public.media_items (id, media_type, title, metadata, hidden_until_year_id) values
+  (:'copy_a', 'book', 'copy', '{"isbn": null, "page_count": 7}', null),
+  (:'copy_b', 'book', 'copy', '{"isbn": "123", "page_count": 5}', null);
+set local role authenticated;
+set local test.uid = :'cleo_uid';
+select public.merge_media_items(:'copy_a', :'copy_b');
+select test.expect('a null in the kept metadata is filled, and a real value wins',
+  (select metadata from public.media_items where id = :'copy_a'),
+  '{"isbn": "123", "page_count": 7}'::jsonb);
+rollback;
+
+begin;
+insert into public.media_items (id, media_type, title, metadata, hidden_until_year_id) values
+  (:'copy_a', 'book', 'copy', null, null),
+  (:'copy_b', 'book', 'copy', '{"isbn": "123"}', null);
+set local role authenticated;
+set local test.uid = :'cleo_uid';
+select public.merge_media_items(:'copy_a', :'copy_b');
+select test.expect('kept metadata that is null takes the dropped title''s',
+  (select metadata from public.media_items where id = :'copy_a'), '{"isbn": "123"}'::jsonb);
+rollback;
+
+begin;
+insert into public.media_items (id, media_type, title, metadata, hidden_until_year_id) values
+  (:'copy_a', 'book', 'copy', '{"isbn": "123"}', null),
+  (:'copy_b', 'book', 'copy', null, null);
+set local role authenticated;
+set local test.uid = :'cleo_uid';
+select public.merge_media_items(:'copy_a', :'copy_b');
+select test.expect('dropped metadata that is null leaves the kept title''s',
+  (select metadata from public.media_items where id = :'copy_a'), '{"isbn": "123"}'::jsonb);
+rollback;
+
+-- ------------------------------------------------------------
+-- The kept title stays visible
+-- ------------------------------------------------------------
+-- Copy A is visible only through Ann's released pick, which becomes
+-- hidden when combined with her hidden pick of copy B.
+begin;
+insert into public.media_items (id, media_type, title, hidden_until_year_id) values
+  (:'copy_a', 'book', 'copy', :'y2026'),
+  (:'copy_b', 'book', 'copy', null);
+insert into public.recommendations (media_item_id, family_member_id, year_id, released_at) values
+  (:'copy_a', :'ann', :'y2026', now()),
+  (:'copy_b', :'ann', :'y2026', null);
+set local role authenticated;
+set local test.uid = :'cleo_uid';
+select public.merge_media_items(:'copy_a', :'copy_b');
+set local test.uid = :'bob_uid';
+select test.expect('Bob still sees the kept title after its only released pick is hidden',
+  (select count(*) from public.media_items where id = :'copy_a'), 1::bigint);
+select test.expect('Bob cannot see the combined pick',
+  (select count(*) from public.recommendations where media_item_id = :'copy_a'), 0::bigint);
+reset role;
+select test.expect('the combined pick exists, hidden',
+  (select string_agg((released_at is null)::text, ',') from public.recommendations
+   where media_item_id = :'copy_a'), 'true');
+rollback;
+
+-- Otherwise it is still tied to its year, so undoing the year's release
+-- hides it again
+begin;
+update public.years set released_at = now() where id = :'y2026';
+insert into public.media_items (id, media_type, title, hidden_until_year_id) values
+  (:'copy_a', 'book', 'copy', :'y2026'),
+  (:'copy_b', 'book', 'copy', null);
+insert into public.recommendations (media_item_id, family_member_id, year_id) values
+  (:'copy_a', :'ann', :'y2026'),
+  (:'copy_b', :'bob', :'y2026');
+set local role authenticated;
+set local test.uid = :'cleo_uid';
+select public.merge_media_items(:'copy_a', :'copy_b');
+reset role;
+select test.expect('a kept title that is still released stays tied to its year',
+  (select hidden_until_year_id from public.media_items where id = :'copy_a'), :'y2026'::uuid);
+rollback;
+
 -- ------------------------------------------------------------
 -- A failure part-way through
 -- ------------------------------------------------------------

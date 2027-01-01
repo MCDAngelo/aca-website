@@ -408,11 +408,18 @@ begin
       release_year = coalesce(k.release_year, d.release_year),
       external_url = coalesce(nullif(k.external_url, ''), d.external_url),
       external_id  = coalesce(nullif(k.external_id, ''), d.external_id),
-      metadata     = coalesce(d.metadata, '{}') || coalesce(k.metadata, '{}')
+      metadata     = coalesce(d.metadata, '{}')
+                     || coalesce(jsonb_strip_nulls(k.metadata), '{}')
   from public.media_items d
   where k.id = p_keep_id and d.id = p_drop_id;
 
   delete from public.media_items where id = p_drop_id;
+
+  -- Both copies were visible to the family, so the kept one must stay
+  -- visible even if its only released pick has just become hidden
+  update public.media_items
+  set hidden_until_year_id = null
+  where id = p_keep_id and not private.is_item_released(id);
 end $$;
 
 revoke execute on function public.merge_media_items(uuid, uuid) from public, anon;
