@@ -64,7 +64,7 @@ select
   ) as book_id_optional;
 ```
 
-**You should see:** one row with `true` four times. If so, go to step 3.
+**You should see:** one row with `true` four times. If so, go to the last check, below.
 
 If anything is `false`, fix it as below. The first three point to [the earlier steps](2026-11-07-supabase-and-testing-steps.md). Those mention a `.worktrees/multi-media-recommendations/` folder, which no longer exists: ignore that wording. All the scripts are now in the `sql/` folder of the main project.
 
@@ -77,6 +77,18 @@ If anything is `false`, fix it as below. The first three point to [the earlier s
   ```
 
 Then run this check again.
+
+**Last check, only once all four are `true`** (otherwise it can fail with an error). It makes sure every pick is linked to its title:
+
+```sql
+select not exists (
+  select 1 from public.recommendations where media_item_id is null
+) as every_pick_has_a_title;
+```
+
+**You should see:** `true`. Go to step 3.
+
+If it is `false`, stop: do not run the script. Send Claude the output of this check and of the one above.
 
 ## 3. Run the script
 
@@ -115,12 +127,18 @@ select academic_year, released_at is not null as released from public.years orde
 
 If not:
 
-- **2026 shows `true`:** hide it. Run both statements. The second hides the titles picked only in 2026.
+- **2026 shows `true`:** do step 2a again first, because only 2026 should be active. If it isn't, fix it in **Table Editor** → `years`. Then hide 2026: run both statements below. The second hides the titles picked only in 2026, and records who picked each one first so that they can always see it.
   ```sql
   update public.years set released_at = null where academic_year = '2026';
 
   update public.media_items m
-  set hidden_until_year_id = y.id
+  set hidden_until_year_id = y.id,
+      added_by = coalesce(m.added_by, (
+        select r.family_member_id from public.recommendations r
+        where r.media_item_id = m.id and r.year_id = y.id
+        order by r.created_at, r.id
+        limit 1
+      ))
   from public.years y
   where y.academic_year = '2026'
     and exists (select 1 from public.recommendations r
@@ -194,3 +212,4 @@ Titles that are still hidden are never listed.
 - **Uploaded cover images are not fully secret.** A cover you upload yourself goes into shared storage, where a technical family member could find it before release. Covers that come from search are not stored there.
 - **Admins see no hidden picks on the site,** but anyone with access to the Supabase dashboard can see everything, including in your backups.
 - **Deleting a title** also deletes every pick of it, including hidden ones.
+- **A title someone adds but doesn't pick** can't be deleted until the year is released (unless an admin added it), and at that point everyone will see it. An admin can delete it then.
