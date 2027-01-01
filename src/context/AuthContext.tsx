@@ -18,6 +18,11 @@ type AuthContextType = {
 // PostgREST's code for "no row matched"
 const NO_ROWS = 'PGRST116';
 
+// Where sign-in comes back to. The final slash matters: Supabase's allowed list
+// has entries like "http://localhost:3000/**", which don't match without it, and
+// an address that doesn't match sends people to the live site instead.
+const RETURN_ADDRESS = `${window.location.origin}/`;
+
 // Supabase keeps the session in localStorage as "sb-<project>-auth-token"
 // (older versions used names containing "supabase"). Anyone who reloads the
 // page while it is there is signed in as that person.
@@ -227,7 +232,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const { error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
         options: {
-          redirectTo: window.location.origin,
+          redirectTo: RETURN_ADDRESS,
         },
       });
       if (error) throw error;
@@ -242,7 +247,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const { error } = await supabase.auth.signInWithOtp({
         email,
         options: {
-          emailRedirectTo: window.location.origin,
+          emailRedirectTo: RETURN_ADDRESS,
         },
       });
       if (error) throw error;
