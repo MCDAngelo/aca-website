@@ -107,7 +107,13 @@ const AdminImportPage: React.FC = () => {
         getRecommendations(),
       ]);
       if (isStale()) return;
-      const result = checkImportRows(parsed.rows, { members, years, items, existingRecommendations });
+      const result = checkImportRows(parsed.rows, {
+        currentMemberId: familyMember.id,
+        members,
+        years,
+        items,
+        existingRecommendations,
+      });
       setCheck(result);
       setProgress({ done: 0, total: result.newItems.length });
       const found = await lookupNewItems(result.newItems, (done, total) => {

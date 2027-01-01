@@ -1,0 +1,60 @@
+import React from 'react';
+import { render, screen } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter } from 'react-router-dom';
+import HomePage from '../pages/HomePage';
+import { getRecommendations } from '../services/supabaseService';
+import { useAuth } from '../context/AuthContext';
+import { Recommendation } from '../types';
+
+jest.mock('../services/supabaseService', () => ({
+  getRecommendations: jest.fn(),
+  getRecommendationsByYear: jest.fn(),
+}));
+jest.mock('../context/AuthContext', () => ({ useAuth: jest.fn() }));
+
+const pick = (
+  title: string,
+  memberId: string,
+  createdAt: string,
+  releasedAt: string | null
+): Recommendation => ({
+  id: `r-${title}`,
+  media_item_id: `i-${title}`,
+  family_member_id: memberId,
+  year_id: 'y1',
+  is_main_pick: false,
+  released_at: releasedAt,
+  created_at: createdAt,
+  media_item: { id: `i-${title}`, media_type: 'book', title, created_at: createdAt },
+  year: { id: 'y1', academic_year: '2026', is_active: true, released_at: null, created_at: '' },
+});
+
+it('shows only released picks, the most recently visible first', async () => {
+  (useAuth as jest.Mock).mockReturnValue({
+    user: { id: 'u1' },
+    familyMember: { id: 'm1', name: 'Member One' },
+    isLoading: false,
+    signOut: jest.fn(),
+  });
+  // Newest written first, as the service returns them
+  (getRecommendations as jest.Mock).mockResolvedValue([
+    pick('My Hidden Pick', 'm1', '2026-04-01T00:00:00Z', null),
+    pick('Released First', 'm2', '2026-03-01T00:00:00Z', '2026-05-01T00:00:00Z'),
+    pick('Released Last', 'm3', '2026-02-01T00:00:00Z', '2026-06-01T00:00:00Z'),
+  ]);
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter>
+        <HomePage />
+      </MemoryRouter>
+    </QueryClientProvider>
+  );
+
+  await screen.findByText('Released Last');
+  expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual([
+    'Released Last',
+    'Released First',
+  ]);
+});
