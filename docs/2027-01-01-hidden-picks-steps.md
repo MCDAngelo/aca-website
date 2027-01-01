@@ -6,7 +6,7 @@ All SQL goes in the Supabase dashboard: open your project, click **SQL Editor**,
 
 ## Before you start
 
-- **Picks disappear as soon as the script runs (step 3).** 2026 picks already entered will be visible only to the person who made them. Nothing is deleted. The current site keeps working, but it has no release buttons until you deploy (step 4).
+- **Picks disappear as soon as the script runs (step 3).** 2026 picks already entered will be visible only to the person who made them. Nothing is deleted. If your live site is the current `main` version, it keeps working, but it has no release buttons until you deploy (step 4). If the live site is older, or anything on it stops working after the script, carry on to step 4: deploying the new site is the fix.
 - **Titles** picked only in 2026 are hidden too. Titles also picked in an earlier year, and titles with no picks, stay visible.
 - You may want to tell the family first, and ask them not to add picks until you have finished.
 
@@ -38,7 +38,7 @@ select academic_year, is_active from public.years order by academic_year;
 This matters because the script marks every year that is not active as already released.
 
 - **2026 is not `true`, or another year is also `true`:** fix it first. In **Table Editor** → `years`, set `is_active` to true for 2026 and false for the others. Run the query again.
-- **A later year (such as 2027) is already there:** it will start out released. Carry on, and right after step 4 open **Years** → that year and press **Undo release**, before anyone adds picks to it.
+- **A later year (such as 2027) is already there:** the script will mark it as released. Carry on, and hide it again straight after the script, as shown in step 3.
 
 ### 2b. Have the three earlier scripts been run?
 
@@ -56,16 +56,25 @@ select
     select 1 from information_schema.columns
     where table_schema = 'public' and table_name = 'recommendations'
       and column_name = 'is_main_pick'
-  ) as recommendation_picks;
+  ) as recommendation_picks,
+  not exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'recommendations'
+      and column_name = 'book_id' and is_nullable = 'NO'
+  ) as book_id_optional;
 ```
 
-**You should see:** one row with `true` three times. If so, go to step 3.
+**You should see:** one row with `true` four times. If so, go to step 3.
 
-If anything is `false`, follow [the earlier steps](2026-11-07-supabase-and-testing-steps.md):
+If anything is `false`, fix it as below. The first three point to [the earlier steps](2026-11-07-supabase-and-testing-steps.md). Those mention a `.worktrees/multi-media-recommendations/` folder, which no longer exists: ignore that wording. All the scripts are now in the `sql/` folder of the main project.
 
 - `family_only_access` is false: its step 1.
 - `media_items_phase_a` is false: its step 2. **Do not run `sql/database_migration_media_items.sql` if this column says `true`.** It is not safe to run twice. Never run the part below its "PHASE B" line here.
 - `recommendation_picks` is false: its step 3.
+- `book_id_optional` is false (and `media_items_phase_a` is true): saving new picks would fail. Run only this line. Do not run Phase A again.
+  ```sql
+  alter table public.recommendations alter column book_id drop not null;
+  ```
 
 Then run this check again.
 
@@ -73,7 +82,7 @@ Then run this check again.
 
 Paste the whole of `sql/2027-01-01-hidden-picks.sql` and click **Run**. If the editor warns that the query has destructive operations, that is expected: confirm. The script replaces access rules and does not delete any of your picks or titles.
 
-**You should see:** a table with these 10 rows.
+**You should see:** a table with 10 rows, one for each policy (access rule) below. It has more columns than shown here, and the names are grouped by table for brevity.
 
 | tablename | policyname |
 |---|---|
@@ -88,13 +97,43 @@ Check that:
 
 If you see something else, or an error, stop and send Claude the output. After an error nothing has changed. The script is safe to run again.
 
+**If you found a later year in step 2a,** run this now, straight after the script. Change `2027` to that year's name exactly as step 2a showed it, and run it once for each later year.
+
+```sql
+update public.years set released_at = null where academic_year = '2027';
+```
+
+If people had already added picks to that year, those picks are now hidden, but their titles stay visible.
+
 Then check the years:
 
 ```sql
 select academic_year, released_at is not null as released from public.years order by academic_year;
 ```
 
-**You should see:** `false` for 2026 and `true` for every earlier year.
+**You should see:** `false` for 2026 (and for any later year), and `true` for every earlier year.
+
+If not:
+
+- **2026 shows `true`:** hide it. Run both statements. The second hides the titles picked only in 2026.
+  ```sql
+  update public.years set released_at = null where academic_year = '2026';
+
+  update public.media_items m
+  set hidden_until_year_id = y.id
+  from public.years y
+  where y.academic_year = '2026'
+    and exists (select 1 from public.recommendations r
+                where r.media_item_id = m.id and r.year_id = y.id)
+    and not exists (select 1 from public.recommendations r
+                    where r.media_item_id = m.id and r.year_id <> y.id);
+  ```
+- **An earlier year shows `false`:** release it, changing `2025` to that year:
+  ```sql
+  update public.years set released_at = coalesce(created_at, now()) where academic_year = '2025';
+  ```
+
+Then run the years check again.
 
 The script also closes website access to the old `books` table, if you still have it. The data in it is untouched.
 
@@ -103,8 +142,6 @@ The script also closes website access to the old `books` table, if you still hav
 Merge the `feature/hidden-picks` branch into `main` and deploy the way you normally do (or ask Claude to help).
 
 **You should see:** open **Years** → **2026**. Under the heading it says "Picks for this year are hidden until they're released. Only you can see your own hidden picks." You may need to refresh the page.
-
-If you noted a later year in step 2a, press **Undo release** on it now.
 
 ## 5. Try it with two family accounts
 
@@ -138,6 +175,8 @@ If it was pressed by mistake, an admin can press **Undo release**. Picks people 
 
 If two people secretly added the same title, there are now two copies. After the release, an admin opens **Admin** and looks at **Possible duplicates**.
 
+Two copies are listed only if they are in the same category and either came from the same search result or have the same title and creator (capitals and punctuation don't matter). Copies spelled differently won't appear. To make such a pair appear, open one copy, press **Edit**, make its title and creator match the other, save, then go back to **Admin**.
+
 - **Same title:** choose **Keep this one** on the better copy (the older one is chosen to start with), press **Merge** and confirm. All picks move to the copy you keep. **Merging cannot be undone.**
 - **Different things:** press **Not the same**. The pair won't be suggested again.
 
@@ -145,7 +184,12 @@ Titles that are still hidden are never listed.
 
 ## Things to remember
 
-- **Next year, release before you add.** Release the current year first, and only then add the next one. Otherwise a title someone adds for the new year is only hidden until the current year is released, and can show up early. Add the new year before anyone starts adding titles for it: while every year is released, new titles are visible at once. Make the new year the only active one.
+- **Next year, release before you add.** Do these in order, before anyone adds titles for the new year:
+  1. Release the current year on the site (step 6).
+  2. Add the new year: in the Supabase dashboard, **Table Editor** → `years` → insert a row with its `academic_year`. Leave `released_at` empty.
+  3. Make it the only active one: set `is_active` to true for the new year and false for all others.
+
+  If you add the new year before releasing the current one, a title added for the new year can show up early. Until the new year is added, new titles are visible to everyone at once.
 - **Don't delete a year that hasn't been released.** Titles waiting on it would become visible to everyone, and its picks may be deleted with it.
 - **Uploaded cover images are not fully secret.** A cover you upload yourself goes into shared storage, where a technical family member could find it before release. Covers that come from search are not stored there.
 - **Admins see no hidden picks on the site,** but anyone with access to the Supabase dashboard can see everything, including in your backups.
