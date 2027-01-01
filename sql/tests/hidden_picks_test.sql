@@ -37,13 +37,26 @@ select test.expect('first run: 2025 is released as of its created_at',
   (select released_at = created_at from public.years where id = :'y2025'), true);
 select test.expect('first run: 2026 is not released',
   (select released_at is null from public.years where id = :'y2026'), true);
-select test.expect('first run: only "new" is marked hidden, until 2026',
-  (select string_agg(title || ':' || hidden_until_year_id, ',')
+select test.expect('first run: only titles picked in 2026 alone are marked hidden, until 2026',
+  (select string_agg(title || ':' || hidden_until_year_id, ',' order by title)
    from public.media_items where hidden_until_year_id is not null),
-  'new:' || :'y2026');
+  'new:' || :'y2026' || ',shared:' || :'y2026' || ',tied:' || :'y2026');
+select test.expect('first run: a hidden title was added by whoever picked it first, then by pick id',
+  (select string_agg(m.title || ':' || f.name, ',' order by m.title)
+   from public.media_items m left join public.family_members f on f.id = m.added_by
+   where m.hidden_until_year_id is not null),
+  'new:Ann,shared:Bob,tied:Bob');
+select test.expect('first run: titles that stay visible have no added_by',
+  (select count(*) from public.media_items
+   where hidden_until_year_id is null and added_by is not null), 0::bigint);
+select test.expect('first run: leftover policies are gone',
+  (select count(*) from pg_policies
+   where schemaname = 'public' and policyname = 'Anyone can read'), 0::bigint);
 select test.expect('first run: no pick is released individually',
   (select count(*) from public.recommendations where released_at is not null), 0::bigint);
 rollback;
+-- Only the tests above need these, and the rest count 2026's picks
+delete from public.media_items where title in ('shared', 'tied');
 
 -- ------------------------------------------------------------
 -- Who sees what before any release
@@ -113,6 +126,25 @@ select test.expect('non-family account sees no years',
   (select count(*) from public.years), 0::bigint);
 select test.expect('non-family account sees no family members',
   (select count(*) from public.family_members), 0::bigint);
+rollback;
+
+-- ------------------------------------------------------------
+-- Deleting a pick that existed before the first run
+-- ------------------------------------------------------------
+begin;
+set local role authenticated;
+set local test.uid = :'ann_uid';
+delete from public.recommendations where id = :'ann_new_2026';
+select test.expect('Ann''s pick is deleted',
+  (select count(*) from public.recommendations where id = :'ann_new_2026'), 0::bigint);
+select test.expect('Ann still sees its title',
+  (select count(*) from public.media_items where id = :'new'), 1::bigint);
+set local test.uid = :'bob_uid';
+select test.expect('Bob cannot see the title of the pick Ann deleted',
+  (select count(*) from public.media_items where id = :'new'), 0::bigint);
+set local test.uid = :'cleo_uid';
+select test.expect('Cleo (admin) cannot see the title of the pick Ann deleted',
+  (select count(*) from public.media_items where id = :'new'), 0::bigint);
 rollback;
 
 -- ------------------------------------------------------------

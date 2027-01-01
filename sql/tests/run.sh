@@ -69,7 +69,9 @@ insert into public.media_items (id, media_type, title) values
   ('00000000-0000-0000-0000-000000000e01', 'book', 'old'),
   ('00000000-0000-0000-0000-000000000e02', 'book', 'new'),
   ('00000000-0000-0000-0000-000000000e03', 'book', 'both'),
-  ('00000000-0000-0000-0000-000000000e04', 'book', 'unpicked');
+  ('00000000-0000-0000-0000-000000000e04', 'book', 'unpicked'),
+  ('00000000-0000-0000-0000-000000000e05', 'book', 'shared'),
+  ('00000000-0000-0000-0000-000000000e06', 'book', 'tied');
 
 -- The legacy copy of "new": same id, separate table
 insert into public.books (id, title, author) values
@@ -84,6 +86,22 @@ insert into public.recommendations (id, media_item_id, family_member_id, year_id
    '00000000-0000-0000-0000-0000000000a2', '00000000-0000-0000-0000-000000002025'),
   ('00000000-0000-0000-0000-000000000f04', '00000000-0000-0000-0000-000000000e03',
    '00000000-0000-0000-0000-0000000000b2', '00000000-0000-0000-0000-000000002026');
+
+-- Titles two people picked in 2026: Bob first, then both at once. The
+-- first-run tests delete these when they finish.
+insert into public.recommendations (id, media_item_id, family_member_id, year_id, created_at) values
+  ('00000000-0000-0000-0000-000000000f05', '00000000-0000-0000-0000-000000000e05',
+   '00000000-0000-0000-0000-0000000000a2', '00000000-0000-0000-0000-000000002026', '2026-03-02'),
+  ('00000000-0000-0000-0000-000000000f06', '00000000-0000-0000-0000-000000000e05',
+   '00000000-0000-0000-0000-0000000000b2', '00000000-0000-0000-0000-000000002026', '2026-03-01'),
+  ('00000000-0000-0000-0000-000000000f08', '00000000-0000-0000-0000-000000000e06',
+   '00000000-0000-0000-0000-0000000000a2', '00000000-0000-0000-0000-000000002026', '2026-03-01'),
+  ('00000000-0000-0000-0000-000000000f07', '00000000-0000-0000-0000-000000000e06',
+   '00000000-0000-0000-0000-0000000000b2', '00000000-0000-0000-0000-000000002026', '2026-03-01');
+
+-- Leftover policies under names the scripts don't know
+create policy "Anyone can read" on public.media_items for select using (true);
+create policy "Anyone can read" on public.recommendations for select using (true);
 SQL
 
 run_script "$sql_dir/2027-01-01-hidden-picks.sql"

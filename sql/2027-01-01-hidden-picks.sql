@@ -76,9 +76,17 @@ begin
     set released_at = coalesce(created_at, now())
     where is_active is not true;
 
-    -- Titles picked in the active year and no other
+    -- Titles picked in the active year and no other. Whoever picked one
+    -- first counts as having added it, so that they still see it if they
+    -- delete their pick.
     update public.media_items m
-    set hidden_until_year_id = y.id
+    set hidden_until_year_id = y.id,
+        added_by = coalesce(m.added_by, (
+          select r.family_member_id from public.recommendations r
+          where r.media_item_id = m.id and r.year_id = y.id
+          order by r.created_at, r.id
+          limit 1
+        ))
     from public.years y
     where y.is_active
       and exists (
@@ -198,7 +206,7 @@ alter table public.media_items
   alter column hidden_until_year_id set default private.default_hidden_year_id();
 
 -- ------------------------------------------------------------
--- 5. Policies (insert on media_items is unchanged)
+-- 5. Policies
 -- ------------------------------------------------------------
 -- The update and delete policies repeat the visibility rule because
 -- Postgres skips select policies for a write that reads no columns,
@@ -210,13 +218,19 @@ alter table public.media_items
 -- giving away that someone already has a hidden pick.
 -- Keep these identical to sections 5 and 7 of
 -- sql/2026-10-31-family-only-access.sql.
-drop policy if exists recommendations_select_family on public.recommendations;
-drop policy if exists recommendations_insert_own_or_admin on public.recommendations;
-drop policy if exists recommendations_update_own_or_admin on public.recommendations;
-drop policy if exists recommendations_delete_own_or_admin on public.recommendations;
-drop policy if exists media_items_select_family on public.media_items;
-drop policy if exists media_items_update_family on public.media_items;
-drop policy if exists media_items_delete_admin on public.media_items;
+-- Drop every existing policy, whatever its name: a forgotten one that
+-- allows more would otherwise still apply.
+do $$
+declare p record;
+begin
+  for p in
+    select policyname, tablename from pg_policies
+    where schemaname = 'public'
+      and tablename in ('recommendations', 'media_items')
+  loop
+    execute format('drop policy %I on public.%I', p.policyname, p.tablename);
+  end loop;
+end $$;
 
 create policy recommendations_select_family on public.recommendations
   for select to authenticated using (
@@ -274,6 +288,8 @@ create policy recommendations_delete_own_or_admin on public.recommendations
 create policy media_items_select_family on public.media_items
   for select to authenticated
   using ((select private.is_family_member()) and private.can_see_item(id, added_by));
+create policy media_items_insert_family on public.media_items
+  for insert to authenticated with check ((select private.is_family_member()));
 create policy media_items_update_family on public.media_items
   for update to authenticated
   using ((select private.is_family_member()) and private.can_see_item(id, added_by))
@@ -385,6 +401,7 @@ begin
   set notes = nullif(concat_ws(E'\n\n',
         nullif(k.notes, ''),
         case when d.notes is distinct from k.notes then nullif(d.notes, '') end), ''),
+      rating = coalesce(k.rating, d.rating),
       is_main_pick = k.is_main_pick or d.is_main_pick,
       created_at = least(k.created_at, d.created_at),
       released_at = case

@@ -115,6 +115,15 @@ insert into public.recommendations
   (:'copy_a', :'bob',  :'y2026', null,   false, '2026-03-01', null),
   (:'copy_b', :'bob',  :'y2026', null,   false, '2026-03-02', '2026-12-01');
 
+-- Ratings on both copies, on the dropped one only, and on neither
+update public.recommendations r set rating = v.rating
+from (values
+  (:'copy_a'::uuid, :'ann'::uuid, 4),
+  (:'copy_b', :'ann', 2),
+  (:'copy_b', :'bob', 3)
+) v (item, member, rating)
+where r.media_item_id = v.item and r.family_member_id = v.member and r.year_id = :'y2025';
+
 set local role authenticated;
 set local test.uid = :'cleo_uid';
 select public.merge_media_items(:'copy_a', :'copy_b');
@@ -146,6 +155,10 @@ select test.expect('two released picks combine as released at the earlier time',
   (select released_at from public.recommendations
    where media_item_id = :'copy_a' and family_member_id = :'bob' and year_id = :'y2025'),
   '2025-12-01'::timestamptz);
+select test.expect('the kept pick''s rating wins, and a missing one is filled in',
+  (select string_agg(coalesce(rating::text, 'none'), ',' order by family_member_id)
+   from public.recommendations where media_item_id = :'copy_a' and year_id = :'y2025'),
+  '4,3,none');
 select test.expect('empty notes add nothing',
   (select notes from public.recommendations
    where media_item_id = :'copy_a' and family_member_id = :'cleo' and year_id = :'y2025'), 'z');
