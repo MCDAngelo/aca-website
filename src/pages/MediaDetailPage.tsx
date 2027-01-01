@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { deleteMediaItem, getMediaItemById } from '../services/supabaseService';
@@ -19,14 +19,18 @@ const MediaDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const { user, familyMember, isAdmin } = useAuth();
+  const { user, familyMember, isAdmin, isLoading: authLoading } = useAuth();
   const [imageError, setImageError] = useState(false);
   const queryClient = useQueryClient();
+
+  useEffect(() => {
+    if (!authLoading && (!user || !familyMember)) navigate('/login');
+  }, [user, familyMember, authLoading, navigate]);
 
   const { data: item, isLoading, error } = useQuery({
     queryKey: ['media_item', id],
     queryFn: () => (id ? getMediaItemById(id) : Promise.resolve(null)),
-    enabled: !!id,
+    enabled: !!id && !!user && !!familyMember,
   });
 
   const deleteMutation = useMutation({
@@ -44,12 +48,12 @@ const MediaDetailPage: React.FC = () => {
   const handleDelete = () => {
     if (!item) return;
     const ok = window.confirm(
-      `Delete "${item.title}"? This also deletes every recommendation of it, and cannot be undone.`
+      `Delete "${item.title}"? This also deletes every recommendation of it, including any that are still hidden, and cannot be undone.`
     );
     if (ok) deleteMutation.mutate(item.id);
   };
 
-  if (isLoading) {
+  if (authLoading || !user || !familyMember || isLoading) {
     return (
       <div className="flex justify-center items-center h-64">
         <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-library-teal mx-auto"></div>

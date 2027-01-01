@@ -13,7 +13,13 @@ const maria = {
   is_admin: false,
   created_at: '',
 } as FamilyMember;
-const year = { id: 'y1', academic_year: '2024', is_active: true, created_at: '' } as Year;
+const year = {
+  id: 'y1',
+  academic_year: '2024',
+  is_active: true,
+  released_at: '2024-12-01T00:00:00Z',
+  created_at: '',
+} as Year;
 const dune = {
   id: 'i1',
   media_type: 'book',
@@ -23,6 +29,7 @@ const dune = {
 } as MediaItem;
 
 const ctx = (over: Partial<ImportContext> = {}): ImportContext => ({
+  currentMemberId: 'admin',
   members: [maria],
   years: [year],
   items: [dune],
@@ -181,5 +188,33 @@ describe('import hardening', () => {
     const byTitle = Object.fromEntries(r.newItems.map((n) => [n.title, n]));
     expect(byTitle.Bad.external_url).toBeUndefined();
     expect(byTitle.Good.external_url).toBe('https://example.com/x');
+  });
+});
+
+describe('checkImportRows unreleased years', () => {
+  const unreleased = { id: 'y2', academic_year: '2026', is_active: true, created_at: '' } as Year;
+  const check = (over: Record<string, string>, currentMemberId: string) =>
+    checkImportRows([row({ year: '2026', ...over })], ctx({ years: [unreleased], currentMemberId }))
+      .rows[0];
+
+  it("refuses another member's row", () => {
+    expect(check({}, 'admin')).toMatchObject({
+      status: 'error',
+      error: "2026 hasn't been released yet, so only your own picks can be imported for it",
+    });
+  });
+
+  it("plans no new title for another member's refused row", () => {
+    const result = checkImportRows(
+      [row({ year: '2026', title: 'Brand New' })],
+      ctx({ years: [unreleased], currentMemberId: 'admin' })
+    );
+    expect(result.rows[0].status).toBe('error');
+    expect(result.newItems).toEqual([]);
+  });
+
+  it("accepts the admin's own row", () => {
+    expect(check({}, 'm1').status).toBe('ready');
+    expect(check({ title: 'Brand New' }, 'm1').status).toBe('new_item');
   });
 });

@@ -123,6 +123,95 @@ export const getActiveYear = async (): Promise<Year | null> => {
   return data;
 };
 
+// ─── Releasing picks ─────────────────────────────────────────────────────────
+
+export class NothingChangedError extends Error {
+  constructor(
+    message = 'Nothing was changed. You may not have permission, or it was already done.'
+  ) {
+    super(message);
+    this.name = 'NothingChangedError';
+    Object.setPrototypeOf(this, NothingChangedError.prototype);
+  }
+}
+
+// RLS blocks a forbidden update silently (no error, zero rows), so count
+// the rows that came back.
+const requireChangedRows = ({ data, error }: { data: unknown[] | null; error: unknown }) => {
+  if (error) throw error;
+  if (!data || data.length === 0) {
+    throw new NothingChangedError();
+  }
+};
+
+// Releasing only matches rows that are still hidden, so a repeat can't
+// replace the original release date.
+const release = async (table: 'recommendations' | 'years', id: string): Promise<void> => {
+  requireChangedRows(
+    await supabase
+      .from(table)
+      .update({ released_at: new Date().toISOString() })
+      .eq('id', id)
+      .is('released_at', null)
+      .select('id')
+  );
+};
+
+const unrelease = async (table: 'recommendations' | 'years', id: string): Promise<void> => {
+  requireChangedRows(
+    await supabase.from(table).update({ released_at: null }).eq('id', id).select('id')
+  );
+};
+
+export const releasePick = (id: string): Promise<void> => release('recommendations', id);
+
+export const hidePick = (id: string): Promise<void> => unrelease('recommendations', id);
+
+export const releaseMyPicks = async (yearId: string, memberId: string): Promise<void> => {
+  requireChangedRows(
+    await supabase
+      .from('recommendations')
+      .update({ released_at: new Date().toISOString() })
+      .eq('year_id', yearId)
+      .eq('family_member_id', memberId)
+      .is('released_at', null)
+      .select('id')
+  );
+};
+
+export const releaseYear = (yearId: string): Promise<void> => release('years', yearId);
+
+export const unreleaseYear = (yearId: string): Promise<void> => unrelease('years', yearId);
+
+// ─── Duplicate titles (admin only) ───────────────────────────────────────────
+
+// Moves every pick of dropId to keepId, then deletes dropId.
+export const mergeMediaItems = async (keepId: string, dropId: string): Promise<void> => {
+  const { error } = await supabase.rpc('merge_media_items', {
+    p_keep_id: keepId,
+    p_drop_id: dropId,
+  });
+  if (error) throw error;
+};
+
+export const getNotDuplicates = async (): Promise<{ item_a: string; item_b: string }[]> => {
+  const { data, error } = await supabase
+    .from('media_item_not_duplicates')
+    .select('item_a, item_b');
+  if (error) throw error;
+  return data || [];
+};
+
+export const markNotDuplicates = async (idA: string, idB: string): Promise<void> => {
+  // The table stores each pair once, smaller id first
+  const [item_a, item_b] = [idA, idB].sort();
+  const { error } = await supabase
+    .from('media_item_not_duplicates')
+    .insert({ item_a, item_b });
+  // Already marked is what the caller wanted
+  if (error && error.code !== UNIQUE_VIOLATION) throw error;
+};
+
 // ─── Recommendations ─────────────────────────────────────────────────────────
 
 const RECOMMENDATION_SELECT = `

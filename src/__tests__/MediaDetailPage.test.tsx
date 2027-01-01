@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import MediaDetailPage from '../pages/MediaDetailPage';
@@ -37,6 +37,7 @@ const renderPage = () => {
         <Routes>
           <Route path="/media/:id" element={<MediaDetailPage />} />
           <Route path="/collection" element={<p>Collection page</p>} />
+          <Route path="/login" element={<p>Login page</p>} />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>
@@ -49,6 +50,36 @@ const asUser = (isAdmin: boolean) =>
     familyMember: { id: 'm1', name: 'Maria' },
     isAdmin,
   });
+
+// A mutation starts a few ticks after the click, so let those run before
+// asserting that nothing was called
+const flush = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
+
+describe('MediaDetailPage access', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    (getMediaItemById as jest.Mock).mockResolvedValue(item);
+  });
+
+  it('sends signed-out visitors to the login page without fetching', async () => {
+    (useAuth as jest.Mock).mockReturnValue({
+      user: null, familyMember: null, isAdmin: false, isLoading: false,
+    });
+    renderPage();
+    await screen.findByText('Login page');
+    expect(getMediaItemById).not.toHaveBeenCalled();
+  });
+
+  it('waits for auth to load before fetching or redirecting', async () => {
+    (useAuth as jest.Mock).mockReturnValue({
+      user: { id: 'u1' }, familyMember: null, isAdmin: false, isLoading: true,
+    });
+    renderPage();
+    await flush();
+    expect(screen.queryByText('Login page')).not.toBeInTheDocument();
+    expect(getMediaItemById).not.toHaveBeenCalled();
+  });
+});
 
 describe('MediaDetailPage delete', () => {
   beforeEach(() => {
@@ -66,9 +97,11 @@ describe('MediaDetailPage delete', () => {
 
   it('does nothing when the admin cancels the confirmation', async () => {
     asUser(true);
-    jest.spyOn(window, 'confirm').mockReturnValue(false);
+    const confirm = jest.spyOn(window, 'confirm').mockReturnValue(false);
     renderPage();
     fireEvent.click(await screen.findByRole('button', { name: 'Delete' }));
+    expect(confirm).toHaveBeenCalled();
+    await flush();
     expect(deleteMediaItem).not.toHaveBeenCalled();
   });
 
@@ -77,7 +110,9 @@ describe('MediaDetailPage delete', () => {
     const confirm = jest.spyOn(window, 'confirm').mockReturnValue(true);
     renderPage();
     fireEvent.click(await screen.findByRole('button', { name: 'Delete' }));
-    expect(confirm.mock.calls[0][0]).toMatch(/Test Book/);
+    expect(confirm).toHaveBeenCalledWith(
+      'Delete "Test Book"? This also deletes every recommendation of it, including any that are still hidden, and cannot be undone.'
+    );
     await screen.findByText('Collection page');
     expect(deleteMediaItem).toHaveBeenCalledWith('i1');
     expect(showSuccess).toHaveBeenCalled();

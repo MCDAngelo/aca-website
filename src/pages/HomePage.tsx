@@ -6,14 +6,15 @@ import Button from '../components/Button';
 import heroImage from '../assets/eugenio-mazzone-6ywyo2qtaZ8-unsplash.jpg';
 import logoImage from '../assets/ACA_book_plate_logo.png';
 import { UI_CONFIG } from '../config/constants';
+import { latestReleased } from '../utils/pickRelease';
 
 const HomePage: React.FC = () => {
   const { user, familyMember, isLoading: authLoading, signOut } = useAuth();
   const { recommendations, isLoading: recLoading } = useRecommendations();
   const isLoading = authLoading || recLoading;
 
-  // Get the latest recommendations
-  const latestRecommendations = recommendations.slice(0, UI_CONFIG.HOME_PAGE_RECENT_ITEMS);
+  // The viewer's own hidden picks are left out
+  const latestRecommendations = latestReleased(recommendations, UI_CONFIG.HOME_PAGE_RECENT_ITEMS);
 
   // Get first name from family member name
   const firstName = familyMember?.name?.split(' ')[0] || '';

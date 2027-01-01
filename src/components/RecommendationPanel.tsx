@@ -12,6 +12,7 @@ import { useAuth } from '../context/AuthContext';
 import { handleError, showSuccess } from '../utils/errorHandler';
 import Button from './Button';
 import PickBadge from './PickBadge';
+import PickReleaseControl from './PickReleaseControl';
 
 interface RecommendationPanelProps {
   mediaItemId: string;
@@ -40,6 +41,27 @@ const RecommendationPanel: React.FC<RecommendationPanelProps> = ({
   const yearId =
     chosenYearId ?? years.find((y) => y.is_active)?.id ?? years[0]?.id ?? '';
 
+  const selectedYear = years.find((y) => y.id === yearId);
+  const editingRec = recommendations.find((r) => r.id === editingId);
+  const yearChanged = !!editingRec && editingRec.year_id !== yearId;
+  // A pick released by itself stays released unless it moves to another year
+  const visibleOnSave =
+    !!selectedYear?.released_at || (!yearChanged && !!editingRec?.released_at);
+
+  // An admin can't move someone else's pick to an unreleased year: it would be
+  // hidden from them, and the database refuses that
+  const yearOptions =
+    editingRec && editingRec.family_member_id !== familyMember?.id
+      ? years.filter((y) => y.released_at || y.id === editingRec.year_id)
+      : years;
+
+  // A save or delete can also change whether the title itself is visible
+  const refreshPicks = () => {
+    queryClient.invalidateQueries({ queryKey: ['recommendations'] });
+    queryClient.invalidateQueries({ queryKey: ['media_items'] });
+    queryClient.invalidateQueries({ queryKey: ['media_item'] });
+  };
+
   const closeForm = () => {
     setOpen(false);
     setEditingId(null);
@@ -56,6 +78,8 @@ const RecommendationPanel: React.FC<RecommendationPanelProps> = ({
           year_id: yearId,
           is_main_pick: isMainPick,
           notes,
+          // A pick moved to another year starts out hidden again
+          ...(yearChanged && { released_at: null }),
         });
       }
       return createRecommendation({
@@ -67,7 +91,7 @@ const RecommendationPanel: React.FC<RecommendationPanelProps> = ({
       });
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['recommendations'] });
+      refreshPicks();
       showSuccess('Recommendation saved');
       closeForm();
     },
@@ -85,9 +109,7 @@ const RecommendationPanel: React.FC<RecommendationPanelProps> = ({
 
   const deleteMutation = useMutation({
     mutationFn: (id: string) => deleteRecommendation(id),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['recommendations'] });
-    },
+    onSuccess: refreshPicks,
     onError: (error) =>
       handleError(error, 'Failed to delete recommendation. Please try again.'),
   });
@@ -128,6 +150,10 @@ const RecommendationPanel: React.FC<RecommendationPanelProps> = ({
                   <span className="font-semibold text-gray-800">{rec.family_member?.name}</span>
                   <span className="text-gray-500">{rec.year?.academic_year}</span>
                   <PickBadge isMainPick={rec.is_main_pick} />
+                  <PickReleaseControl
+                    rec={rec}
+                    isOwner={rec.family_member_id === familyMember?.id}
+                  />
                   {canEdit && (
                     <span className="ml-auto flex gap-2">
                       <button
@@ -177,7 +203,7 @@ const RecommendationPanel: React.FC<RecommendationPanelProps> = ({
               }}
               className="border border-gray-300 rounded-md px-3 py-2 text-sm"
             >
-              {years.map((y) => (
+              {yearOptions.map((y) => (
                 <option key={y.id} value={y.id}>
                   {y.academic_year}
                 </option>
@@ -212,6 +238,13 @@ const RecommendationPanel: React.FC<RecommendationPanelProps> = ({
               className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm"
             />
           </div>
+          {selectedYear && (
+            <p className="text-sm text-gray-500">
+              {visibleOnSave
+                ? 'Everyone will see this pick as soon as you save it.'
+                : 'This pick will stay hidden until you or an admin releases it.'}
+            </p>
+          )}
           {duplicateMessage && <p className="text-sm text-library-burgundy">{duplicateMessage}</p>}
           <div className="flex gap-2">
             <Button type="submit" isLoading={saveMutation.isPending} disabled={!yearId}>

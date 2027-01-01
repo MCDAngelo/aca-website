@@ -28,6 +28,7 @@ export interface CheckedImportRow {
 }
 
 export interface ImportContext {
+  currentMemberId: string;
   members: FamilyMember[];
   years: Year[];
   items: MediaItem[];
@@ -111,6 +112,14 @@ export function checkImportRows(rows: ImportCsvRow[], ctx: ImportContext): Impor
     const year = ctx.years.find((y) => y.academic_year.trim() === rawYear);
     if (!year) return { ...base, error: `Unknown year '${rawYear}'` };
     base.year = year;
+
+    // The database refuses these rows, so say why up front
+    if (!year.released_at && member.id !== ctx.currentMemberId) {
+      return {
+        ...base,
+        error: `${year.academic_year} hasn't been released yet, so only your own picks can be imported for it`,
+      };
+    }
 
     const mediaType = CATEGORY_ALIASES[rawCategory.toLowerCase()];
     if (!mediaType) return { ...base, error: `Unknown category '${rawCategory}'` };
