@@ -12,8 +12,12 @@
 --            is hidden until is released, or once any pick of it is
 --            visible to the whole family
 --   Admins:  nothing extra. Hidden picks are hidden from them too.
---   Write rules are unchanged: members release their own picks,
---   admins release a whole year.
+--
+-- Who can change what: as before, except that nobody, admins
+-- included, can edit, release or delete a pick or title that is
+-- hidden from them. Members release their own picks; admins release
+-- a whole year. (Deleting a visible title still deletes every pick
+-- of it, hidden ones included.)
 --
 -- The first run marks every year except the active one as released,
 -- and hides the active year's picks and the titles picked only then.
@@ -25,6 +29,8 @@
 --   sql/2026-11-07-recommendation-picks.sql.
 -- Safe to run more than once, and in any order with
 -- sql/2026-10-31-family-only-access.sql, which has the same rules.
+-- If you ever re-run sql/2026-11-07-recommendation-picks.sql, run this
+-- again afterwards: that script restores the older write rules.
 -- Tests: bash sql/tests/run.sh
 -- ============================================================
 
@@ -136,6 +142,20 @@ as $$
   );
 $$;
 
+-- Can the signed-in member see this title? added_by is passed in
+-- because a title being inserted can't be looked up yet.
+create or replace function private.can_see_item(p_item_id uuid, p_added_by uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select coalesce(p_added_by = (select private.my_family_member_id()), false)
+    or private.is_item_released(p_item_id)
+    or private.have_picked(p_item_id);
+$$;
+
 -- The year a newly added title stays hidden until: the unreleased
 -- year, preferring the active one. Null if every year is released.
 create or replace function private.default_hidden_year_id()
@@ -154,10 +174,12 @@ $$;
 revoke execute on function private.is_year_released(uuid) from public, anon;
 revoke execute on function private.is_item_released(uuid) from public, anon;
 revoke execute on function private.have_picked(uuid) from public, anon;
+revoke execute on function private.can_see_item(uuid, uuid) from public, anon;
 revoke execute on function private.default_hidden_year_id() from public, anon;
 grant execute on function private.is_year_released(uuid) to authenticated;
 grant execute on function private.is_item_released(uuid) to authenticated;
 grant execute on function private.have_picked(uuid) to authenticated;
+grant execute on function private.can_see_item(uuid, uuid) to authenticated;
 grant execute on function private.default_hidden_year_id() to authenticated;
 
 -- ------------------------------------------------------------
@@ -168,12 +190,19 @@ alter table public.media_items
   alter column hidden_until_year_id set default private.default_hidden_year_id();
 
 -- ------------------------------------------------------------
--- 5. Select policies (write policies are unchanged)
+-- 5. Policies (insert policies are unchanged)
 -- ------------------------------------------------------------
+-- The update and delete policies repeat the visibility rule because
+-- Postgres skips select policies for a write that reads no columns,
+-- such as an update with no WHERE.
 -- Keep these identical to sections 5 and 7 of
 -- sql/2026-10-31-family-only-access.sql.
 drop policy if exists recommendations_select_family on public.recommendations;
+drop policy if exists recommendations_update_own_or_admin on public.recommendations;
+drop policy if exists recommendations_delete_own_or_admin on public.recommendations;
 drop policy if exists media_items_select_family on public.media_items;
+drop policy if exists media_items_update_family on public.media_items;
+drop policy if exists media_items_delete_admin on public.media_items;
 
 create policy recommendations_select_family on public.recommendations
   for select to authenticated using (
@@ -184,15 +213,39 @@ create policy recommendations_select_family on public.recommendations
       or private.is_year_released(year_id)
     )
   );
-create policy media_items_select_family on public.media_items
-  for select to authenticated using (
-    (select private.is_family_member())
-    and (
-      added_by = (select private.my_family_member_id())
-      or private.is_item_released(id)
-      or private.have_picked(id)
+create policy recommendations_update_own_or_admin on public.recommendations
+  for update to authenticated
+  using (
+    family_member_id = (select private.my_family_member_id())
+    or (
+      (select private.is_admin())
+      and (released_at is not null or private.is_year_released(year_id))
+    )
+  )
+  with check (
+    family_member_id = (select private.my_family_member_id())
+    or (select private.is_admin())
+  );
+create policy recommendations_delete_own_or_admin on public.recommendations
+  for delete to authenticated
+  using (
+    family_member_id = (select private.my_family_member_id())
+    or (
+      (select private.is_admin())
+      and (released_at is not null or private.is_year_released(year_id))
     )
   );
+
+create policy media_items_select_family on public.media_items
+  for select to authenticated
+  using ((select private.is_family_member()) and private.can_see_item(id, added_by));
+create policy media_items_update_family on public.media_items
+  for update to authenticated
+  using ((select private.is_family_member()) and private.can_see_item(id, added_by))
+  with check ((select private.is_family_member()));
+create policy media_items_delete_admin on public.media_items
+  for delete to authenticated
+  using ((select private.is_admin()) and private.can_see_item(id, added_by));
 
 commit;
 
@@ -200,9 +253,9 @@ commit;
 notify pgrst, 'reload schema';
 
 -- ------------------------------------------------------------
--- Verify: the select policies on recommendations and media_items
--- should mention is_year_released and is_item_released. Every policy
--- should be {authenticated} and none should have qual = 'true'.
+-- Verify: every select, update and delete policy should mention
+-- is_year_released (recommendations) or can_see_item (media_items).
+-- Every policy should be {authenticated}, none with qual = 'true'.
 -- ------------------------------------------------------------
 select tablename, policyname, cmd, roles, qual
 from pg_policies

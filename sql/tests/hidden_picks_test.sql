@@ -26,6 +26,7 @@
 -- Picks
 \set ann_new_2026  '00000000-0000-0000-0000-000000000f02'
 \set ann_both_2025 '00000000-0000-0000-0000-000000000f03'
+\set bob_both_2026 '00000000-0000-0000-0000-000000000f04'
 
 -- ------------------------------------------------------------
 -- First run
@@ -196,6 +197,8 @@ select test.expect('2026 is still unreleased',
   (select released_at is null from public.years where id = :'y2026'), true);
 rollback;
 
+\ir hidden_writes_test.sql
+
 -- ------------------------------------------------------------
 -- Admin releases the year, then undoes it
 -- ------------------------------------------------------------
@@ -273,6 +276,8 @@ select test.expect('hidden-picks re-run: Bob still cannot see Ann''s pick',
 select test.expect('hidden-picks re-run: Bob still cannot see Ann''s title',
   (select count(*) from public.media_items where id = :'new'), 0::bigint);
 rollback;
+\echo -- writes, hidden-picks re-run
+\ir hidden_writes_test.sql
 
 \o /dev/null
 \ir ../2026-10-31-family-only-access.sql
@@ -292,6 +297,8 @@ select test.expect('family-only re-run: Ann still sees her hidden title and pick
    join public.media_items m on m.id = r.media_item_id
    where r.id = :'ann_new_2026'), 1::bigint);
 rollback;
+\echo -- writes, family-only re-run
+\ir hidden_writes_test.sql
 
 \o /dev/null
 \ir ../2027-01-01-hidden-picks.sql
@@ -306,6 +313,8 @@ select test.expect('hidden-picks after family-only: Bob still cannot see Ann''s 
 select test.expect('hidden-picks after family-only: Bob still cannot see Ann''s title',
   (select count(*) from public.media_items where id = :'new'), 0::bigint);
 rollback;
+\echo -- writes, hidden-picks after family-only
+\ir hidden_writes_test.sql
 
 update public.years set released_at = '2026-12-25' where id = :'y2026';
 \o /dev/null

@@ -21,7 +21,7 @@
 --
 -- Hidden picks are respected: once sql/2027-01-01-hidden-picks.sql
 -- has been run, re-running this file keeps unreleased picks and
--- titles hidden.
+-- titles hidden, and safe from edits by anyone who can't see them.
 --
 -- Safe to run more than once, at any stage of the media_items
 -- migration: it applies rules to media_items and books only if
@@ -166,8 +166,16 @@ create policy years_delete_admin on public.years
 -- ------------------------------------------------------------
 -- 5. recommendations
 -- ------------------------------------------------------------
--- Reads: once hidden picks exist, keep this policy identical to the one
--- in sql/2027-01-01-hidden-picks.sql.
+-- Writes: your own recommendations, or anyone's if you are an admin.
+create policy recommendations_insert_own_or_admin on public.recommendations
+  for insert to authenticated
+  with check (
+    family_member_id = (select private.my_family_member_id())
+    or (select private.is_admin())
+  );
+-- Once hidden picks exist, keep these identical to the policies in
+-- sql/2027-01-01-hidden-picks.sql. Before that, they are the same as
+-- in sql/2026-11-07-recommendation-picks.sql.
 do $$
 begin
   if exists (
@@ -184,36 +192,49 @@ begin
           or private.is_year_released(year_id)
         )
       );
+    create policy recommendations_update_own_or_admin on public.recommendations
+      for update to authenticated
+      using (
+        family_member_id = (select private.my_family_member_id())
+        or (
+          (select private.is_admin())
+          and (released_at is not null or private.is_year_released(year_id))
+        )
+      )
+      with check (
+        family_member_id = (select private.my_family_member_id())
+        or (select private.is_admin())
+      );
+    create policy recommendations_delete_own_or_admin on public.recommendations
+      for delete to authenticated
+      using (
+        family_member_id = (select private.my_family_member_id())
+        or (
+          (select private.is_admin())
+          and (released_at is not null or private.is_year_released(year_id))
+        )
+      );
   else
     create policy recommendations_select_family on public.recommendations
       for select to authenticated using ((select private.is_family_member()));
+    create policy recommendations_update_own_or_admin on public.recommendations
+      for update to authenticated
+      using (
+        family_member_id = (select private.my_family_member_id())
+        or (select private.is_admin())
+      )
+      with check (
+        family_member_id = (select private.my_family_member_id())
+        or (select private.is_admin())
+      );
+    create policy recommendations_delete_own_or_admin on public.recommendations
+      for delete to authenticated
+      using (
+        family_member_id = (select private.my_family_member_id())
+        or (select private.is_admin())
+      );
   end if;
 end $$;
--- Writes: your own recommendations, or anyone's if you are an admin.
--- (Same policies as the feature branch's recommendation-picks script,
--- so re-running this file no longer loosens them.)
-create policy recommendations_insert_own_or_admin on public.recommendations
-  for insert to authenticated
-  with check (
-    family_member_id = (select private.my_family_member_id())
-    or (select private.is_admin())
-  );
-create policy recommendations_update_own_or_admin on public.recommendations
-  for update to authenticated
-  using (
-    family_member_id = (select private.my_family_member_id())
-    or (select private.is_admin())
-  )
-  with check (
-    family_member_id = (select private.my_family_member_id())
-    or (select private.is_admin())
-  );
-create policy recommendations_delete_own_or_admin on public.recommendations
-  for delete to authenticated
-  using (
-    family_member_id = (select private.my_family_member_id())
-    or (select private.is_admin())
-  );
 
 -- ------------------------------------------------------------
 -- 6. family_members
@@ -264,33 +285,34 @@ do $$
 begin
   if to_regclass('public.media_items') is not null then
     execute 'alter table public.media_items enable row level security';
-    -- Same rule as sql/2027-01-01-hidden-picks.sql, once that has run
+    execute 'create policy media_items_insert_family on public.media_items
+      for insert to authenticated with check ((select private.is_family_member()))';
+    -- Same rules as sql/2027-01-01-hidden-picks.sql, once that has run
     if exists (
       select 1 from information_schema.columns
       where table_schema = 'public' and table_name = 'recommendations'
         and column_name = 'released_at'
     ) then
       execute 'create policy media_items_select_family on public.media_items
-        for select to authenticated using (
-          (select private.is_family_member())
-          and (
-            added_by = (select private.my_family_member_id())
-            or private.is_item_released(id)
-            or private.have_picked(id)
-          )
-        )';
+        for select to authenticated
+        using ((select private.is_family_member()) and private.can_see_item(id, added_by))';
+      execute 'create policy media_items_update_family on public.media_items
+        for update to authenticated
+        using ((select private.is_family_member()) and private.can_see_item(id, added_by))
+        with check ((select private.is_family_member()))';
+      execute 'create policy media_items_delete_admin on public.media_items
+        for delete to authenticated
+        using ((select private.is_admin()) and private.can_see_item(id, added_by))';
     else
       execute 'create policy media_items_select_family on public.media_items
         for select to authenticated using ((select private.is_family_member()))';
+      execute 'create policy media_items_update_family on public.media_items
+        for update to authenticated
+        using ((select private.is_family_member()))
+        with check ((select private.is_family_member()))';
+      execute 'create policy media_items_delete_admin on public.media_items
+        for delete to authenticated using ((select private.is_admin()))';
     end if;
-    execute 'create policy media_items_insert_family on public.media_items
-      for insert to authenticated with check ((select private.is_family_member()))';
-    execute 'create policy media_items_update_family on public.media_items
-      for update to authenticated
-      using ((select private.is_family_member()))
-      with check ((select private.is_family_member()))';
-    execute 'create policy media_items_delete_admin on public.media_items
-      for delete to authenticated using ((select private.is_admin()))';
   end if;
 end $$;
 
