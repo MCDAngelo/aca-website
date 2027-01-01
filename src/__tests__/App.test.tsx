@@ -78,7 +78,9 @@ describe('when the signed-in person changes', () => {
     (supabase.auth.onAuthStateChange as jest.Mock).mockImplementation((callback) => {
       emit = async (event, session) => {
         await act(async () => {
-          await callback(event, session);
+          callback(event, session);
+          // The member lookup starts just after the callback
+          await new Promise((resolve) => setTimeout(resolve, 0));
         });
       };
       return { data: { subscription: { unsubscribe: () => {} } } };
@@ -168,10 +170,9 @@ describe('when the signed-in person changes', () => {
     lookUpMember.mockImplementationOnce(
       () => new Promise((resolve) => { answerAnn = resolve; })
     );
-    const refresh = emit('TOKEN_REFRESHED', sessionFor('Ann'));
+    await emit('TOKEN_REFRESHED', sessionFor('Ann'));
     await emit('SIGNED_IN', sessionFor('Bob'));
     answerAnn(memberRow('Ann'));
-    await refresh;
     await flush();
     expect(screen.getAllByText('Bob').length).toBeGreaterThan(0);
     expect(screen.queryByText('Ann')).not.toBeInTheDocument();

@@ -18,6 +18,15 @@ type AuthContextType = {
 // PostgREST's code for "no row matched"
 const NO_ROWS = 'PGRST116';
 
+// Supabase keeps the session in localStorage as "sb-<project>-auth-token"
+// (older versions used names containing "supabase"). Anyone who reloads the
+// page while it is there is signed in as that person.
+const clearStoredSession = () => {
+  Object.keys(localStorage)
+    .filter((key) => /^sb-.+-auth-token/.test(key) || key.includes('supabase'))
+    .forEach((key) => localStorage.removeItem(key));
+};
+
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -27,6 +36,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [isLoading, setIsLoading] = useState(true);
   // The latest signed-in user, readable from requests that are still running
   const userIdRef = useRef<string | null>(null);
+  // Who is in the middle of signing out. A token refresh that was under way can
+  // still report them as signed in.
+  const signingOutRef = useRef<string | null>(null);
 
   // The family member always belongs to the current user: it is cleared, and
   // loading starts again, when a different person signs in. Supabase also
@@ -77,32 +89,29 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setIsLoading(false);
     });
 
-    // Listen for auth changes
+    // Listen for auth changes. Supabase holds a lock until this callback
+    // finishes, and every other Supabase call waits for that lock. Waiting for
+    // one in here would freeze the whole site, so the lookup runs afterwards.
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
-      async (event, session) => {
+      (event, session) => {
         logger.debug('Auth state change event:', event, 'Has session:', !!session);
-        applySession(event === 'SIGNED_OUT' ? null : session);
-        
-        if (event === 'SIGNED_OUT') {
-          logger.debug('User signed out, clearing all state');
+        const nextUser = event === 'SIGNED_OUT' ? null : session?.user;
+        if (nextUser && nextUser.id === signingOutRef.current) return;
+        applySession(nextUser ? session : null);
+
+        if (!nextUser) {
           setIsLoading(false);
           return;
         }
-        
-        if (session?.user) {
-          // This could be a new sign-in or a session refresh
+
+        setTimeout(() => {
+          if (userIdRef.current !== nextUser.id) return;
           if (event === 'SIGNED_IN') {
-            logger.debug('User signed in, checking/creating family member record');
-            await fetchOrCreateFamilyMember(session.user.id, session.user);
-          } else if (event === 'TOKEN_REFRESHED') {
-            logger.debug('Token refreshed, fetching family member');
-            await fetchFamilyMember(session.user.id);
+            fetchOrCreateFamilyMember(nextUser.id, nextUser);
           } else {
-            await fetchFamilyMember(session.user.id);
+            fetchFamilyMember(nextUser.id);
           }
-        } else {
-          setIsLoading(false);
-        }
+        }, 0);
       }
     );
 
@@ -245,37 +254,37 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const signOut = async () => {
     logger.debug('Signing out...');
-    
-    // Clear local state FIRST - this ensures user is "logged out" locally
-    // even if the Supabase call hangs or fails
-    logger.debug('Clearing auth state...');
+    const accessToken = session?.access_token;
+
+    // Sign out in this browser FIRST, so that it holds even if the network
+    // calls below hang or fail
+    signingOutRef.current = userIdRef.current;
     applySession(null);
-    
-    // Clear localStorage immediately
-    const keys = Object.keys(localStorage);
-    keys.forEach(key => {
-      if (key.includes('supabase')) {
-        logger.debug('Clearing localStorage key:', key);
-        localStorage.removeItem(key);
-      }
-    });
-    
-    // Try to sign out from Supabase with a timeout
-    // If this fails or hangs, user is still signed out locally
+    clearStoredSession();
+
     try {
-      const timeoutPromise = new Promise((_, reject) => 
+      const timeoutPromise = new Promise<never>((_, reject) =>
         setTimeout(() => reject(new Error('Sign out timeout')), 5000)
       );
-      
-      await Promise.race([
-        supabase.auth.signOut(),
-        timeoutPromise
+      const [, serverResult] = await Promise.race([
+        Promise.all([
+          // Tells this site's other open tabs
+          supabase.auth.signOut(),
+          // The stored session is gone, so end it on the server by its token
+          accessToken ? supabase.auth.admin.signOut(accessToken) : null,
+        ]),
+        timeoutPromise,
       ]);
-      
+      if (serverResult?.error) throw serverResult.error;
       logger.debug('Sign out complete');
     } catch (error) {
       // Log but don't throw - user is already signed out locally
       logger.error('Supabase signOut error (user signed out locally):', error);
+    } finally {
+      signingOutRef.current = null;
+      // A token refresh that was under way may have stored the session again.
+      // Someone else may also have signed in by now: leave theirs alone.
+      if (userIdRef.current === null) clearStoredSession();
     }
   };
 
