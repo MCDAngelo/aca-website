@@ -128,6 +128,11 @@ describe('findDuplicatePairs', () => {
     expect(ids(items)).toEqual([['b', 'a']]);
   });
 
+  it('orders copies created at the same time by id, however they arrive', () => {
+    expect(ids([item('b'), item('a')])).toEqual([['a', 'b']]);
+    expect(ids([item('a'), item('b')])).toEqual([['a', 'b']]);
+  });
+
   it('pairs every copy with every other', () => {
     const items = [
       item('a'),

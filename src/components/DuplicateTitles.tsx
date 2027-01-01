@@ -24,6 +24,13 @@ const MERGE_CONFIRM =
 
 const AFFECTED_KEYS = ['media_items', 'media_item', 'recommendations', 'not_duplicates'];
 
+const addedOn = (item: MediaItem) =>
+  new Date(item.created_at).toLocaleDateString(undefined, {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
+
 const DuplicateTitles: React.FC<DuplicateTitlesProps> = ({ items, recommendations, years }) => {
   const queryClient = useQueryClient();
   // Pair key to the id of the copy to keep, where it isn't the older one
@@ -109,6 +116,9 @@ const DuplicateTitles: React.FC<DuplicateTitlesProps> = ({ items, recommendation
                           {[item.creator, getMediaBadgeLabel(item)].filter(Boolean).join(' · ')}
                         </p>
                         {names && <p className="text-sm text-library-saddle">Picked by {names}</p>}
+                        <p className="text-sm text-library-saddle">
+                          {item === older ? 'Older' : 'Newer'} copy, added {addedOn(item)}
+                        </p>
                         <label className="mt-1 flex items-center gap-2 text-sm text-library-brown">
                           <input
                             type="radio"

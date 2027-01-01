@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import DuplicateTitles from '../components/DuplicateTitles';
@@ -58,15 +58,28 @@ const ALL_KEYS = ['media_items', 'media_item', 'recommendations', 'not_duplicate
 const renderSection = (list: MediaItem[] = items) => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const invalidate = jest.spyOn(client, 'invalidateQueries');
-  const view = render(
+  const section = (shown: MediaItem[]) => (
     <QueryClientProvider client={client}>
       <MemoryRouter>
-        <DuplicateTitles items={list} recommendations={recommendations} years={[]} />
+        <DuplicateTitles items={shown} recommendations={recommendations} years={[]} />
       </MemoryRouter>
     </QueryClientProvider>
   );
-  return { ...view, invalidate };
+  const view = render(section(list));
+  const showItems = (shown: MediaItem[]) => view.rerender(section(shown));
+  return { ...view, invalidate, showItems };
 };
+
+// A mutation starts a few ticks after the click, so let those run before
+// asserting that nothing was called
+const flush = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
+
+const added = (date: string) =>
+  new Date(date).toLocaleDateString(undefined, {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
 
 const invalidatedKeys = (invalidate: jest.SpyInstance) =>
   invalidate.mock.calls.map(([filters]) => filters.queryKey[0]);
@@ -104,6 +117,16 @@ describe('DuplicateTitles', () => {
     ).not.toBeChecked();
   });
 
+  it('says which copy is older, which is newer, and when each was added', async () => {
+    renderSection();
+    expect(
+      await screen.findByText(`Older copy, added ${added('2026-01-01T00:00:00Z')}`)
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(`Newer copy, added ${added('2026-02-01T00:00:00Z')}`)
+    ).toBeInTheDocument();
+  });
+
   it('gives each pair its own radio group', async () => {
     renderSection([...items, item('third', { created_at: '2026-04-01T00:00:00Z' })]);
     await screen.findAllByRole('button', { name: 'Merge' });
@@ -129,10 +152,23 @@ describe('DuplicateTitles', () => {
     await waitFor(() => expect(mergeMediaItems).toHaveBeenCalledWith('new', 'old'));
   });
 
+  it('keeps the chosen copy when the items arrive in a different order', async () => {
+    // Added at the same moment, so only the ids can settle which comes first
+    const tied = [item('a'), item('b', { title: 'the overstory' })];
+    const { showItems } = renderSection([tied[1], tied[0]]);
+    await mergeButton();
+    fireEvent.click(screen.getByRole('radio', { name: /newer copy/ }));
+    showItems(tied);
+    fireEvent.click(await mergeButton());
+    await waitFor(() => expect(mergeMediaItems).toHaveBeenCalledWith('b', 'a'));
+  });
+
   it('does nothing when the merge is cancelled', async () => {
     confirm.mockReturnValue(false);
     renderSection();
     fireEvent.click(await mergeButton());
+    expect(confirm).toHaveBeenCalledWith(MERGE_CONFIRM);
+    await flush();
     expect(mergeMediaItems).not.toHaveBeenCalled();
   });
 

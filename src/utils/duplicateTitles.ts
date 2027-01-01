@@ -26,7 +26,11 @@ export function findDuplicatePairs(
         releasedYears.has(i.hidden_until_year_id) ||
         pickedItems.has(i.id)
     )
-    .sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at))
+    // Ties go by id, so a refetch in another order can't swap a pair round
+    .sort(
+      (a, b) =>
+        Date.parse(a.created_at) - Date.parse(b.created_at) || a.id.localeCompare(b.id)
+    )
     .map((item) => ({
       item,
       title: normaliseText(item.title),
