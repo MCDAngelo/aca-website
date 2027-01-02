@@ -53,13 +53,14 @@ const Notes: React.FC<{ text: string }> = ({ text }) => {
   );
 };
 
-// One pick, compact enough to list many under a year heading.
+// One pick, compact enough to list many under a year heading. The title's link
+// is stretched over the whole card, and the buttons sit above it.
 const RecommendationCard: React.FC<RecommendationCardProps> = ({ rec, isOwner }) => {
   const [imageError, setImageError] = useState(false);
   const item = rec.media_item;
 
   return (
-    <article className="vintage-card rounded-lg p-3 flex gap-3">
+    <article className="vintage-card relative rounded-lg p-3 flex gap-3 [&_button]:relative [&_button]:z-10">
       <div className="w-14 h-20 flex-shrink-0">
         {item?.cover_image && !imageError ? (
           <img
@@ -81,7 +82,10 @@ const RecommendationCard: React.FC<RecommendationCardProps> = ({ rec, isOwner })
       <div className="min-w-0 flex-1 break-words">
         <h3 className="font-serif text-base leading-snug text-library-brown">
           {item ? (
-            <Link to={`/media/${rec.media_item_id}`} className="hover:underline">
+            <Link
+              to={`/media/${rec.media_item_id}`}
+              className="hover:underline focus:outline-none after:absolute after:inset-0 after:rounded-lg focus-visible:after:ring-2 focus-visible:after:ring-library-teal"
+            >
               {item.title}
             </Link>
           ) : (
