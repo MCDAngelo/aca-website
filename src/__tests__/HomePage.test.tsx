@@ -56,4 +56,7 @@ it('shows only released picks, the most recently visible first', async () => {
     'Released Last',
     'Released First',
   ]);
+  // Without year=all, the page would show only one year
+  expect(screen.getByRole('link', { name: 'View all →' })).toHaveAttribute('href', '/years?year=all');
+  expect(screen.getByRole('link', { name: 'Browse by Year' })).toHaveAttribute('href', '/years');
 });

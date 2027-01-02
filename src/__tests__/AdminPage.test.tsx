@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import AdminPage from '../pages/AdminPage';
@@ -63,5 +63,18 @@ describe('AdminPage possible duplicates', () => {
     renderPage();
     expect(await screen.findByText(LOAD_ERROR)).toBeInTheDocument();
     expect(screen.queryByText(NONE)).not.toBeInTheDocument();
+  });
+
+  it('opens every year from the recommendations card', async () => {
+    renderPage();
+    const viewAll = async (title: string) => {
+      const heading = await screen.findByRole('heading', { name: title });
+      // eslint-disable-next-line testing-library/no-node-access
+      return within(heading.closest('.rounded-lg') as HTMLElement).getByRole('link', {
+        name: 'View All',
+      });
+    };
+    expect(await viewAll('Recommendations')).toHaveAttribute('href', '/years?year=all');
+    expect(await viewAll('Manage Years')).toHaveAttribute('href', '/years');
   });
 });
