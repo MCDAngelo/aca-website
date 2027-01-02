@@ -44,6 +44,8 @@ REACT_APP_GOOGLE_BOOKS_API_KEY=   # Optional — falls back to manual entry
 
 **Hidden picks**: `recommendations.released_at` releases one pick and `years.released_at` a whole year; until one is set, only the owner can see the pick (admins get no exception). A title (`media_items.added_by`, `hidden_until_year_id`) is hidden from everyone but whoever added or picked it until that year, or any pick of it, is released. On a new database run `sql/2027-01-01-hidden-picks.sql` after the family-only, media items (Phase A) and recommendation picks scripts. The policies on `recommendations` and `media_items` are duplicated in the family-only script, so change both together. Test the SQL with `bash sql/tests/run.sh` (throwaway local Postgres).
 
+**Browsing**: `/years` lists every visible pick, filtered by year, type and person. Filters live only in the address; the rules are in `src/utils/recommendationFilters.ts`. No `year` means the latest released year with picks, and `year=all` means every year.
+
 **Routing**: All pages are `React.lazy()`-loaded in `App.tsx`. Route order matters — specific paths must come before dynamic `:id` routes.
 
 ## Styling
