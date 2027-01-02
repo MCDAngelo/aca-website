@@ -28,7 +28,7 @@ const PickReleaseControl: React.FC<PickReleaseControlProps> = ({ rec, isOwner })
         type="button"
         onClick={() => action.mutate(rec.id)}
         disabled={releasePick.isPending || hidePick.isPending}
-        className="text-library-teal hover:underline disabled:opacity-60 disabled:cursor-not-allowed"
+        className="min-h-[44px] text-library-teal hover:underline disabled:opacity-60 disabled:cursor-not-allowed"
       >
         {released ? 'Hide again' : 'Release'}
       </button>
