@@ -87,3 +87,28 @@ describe('RecommendationCard', () => {
     expect(screen.getByRole('button', { name: 'Release' })).toBeInTheDocument();
   });
 });
+
+describe('long notes', () => {
+  // jsdom has no layout, so the heights are stubbed
+  const setHeights = (full: number, visible: number) => {
+    jest.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(full);
+    jest.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(visible);
+  };
+  afterEach(() => jest.restoreAllMocks());
+
+  it('are cut short, and open and close with a button', () => {
+    setHeights(200, 40);
+    renderCard();
+    expect(screen.getByText('Loved it')).toHaveClass('line-clamp-2');
+    fireEvent.click(screen.getByRole('button', { name: 'Show more' }));
+    expect(screen.getByText('Loved it')).not.toHaveClass('line-clamp-2');
+    fireEvent.click(screen.getByRole('button', { name: 'Show less' }));
+    expect(screen.getByText('Loved it')).toHaveClass('line-clamp-2');
+  });
+
+  it('have no button when they fit', () => {
+    setHeights(40, 40);
+    renderCard();
+    expect(screen.queryByRole('button', { name: 'Show more' })).not.toBeInTheDocument();
+  });
+});
