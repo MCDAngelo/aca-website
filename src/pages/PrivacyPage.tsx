@@ -6,7 +6,7 @@ const PrivacyPage: React.FC = () => {
     <div className="max-w-4xl mx-auto">
       <div className="bg-white shadow-lg rounded-lg p-8 border border-library-saddle/20">
         <h1 className="text-4xl font-serif font-bold text-library-wood mb-2">Privacy Policy</h1>
-        <p className="text-sm text-library-wood/60 mb-8">Last Updated: {new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })}</p>
+        <p className="text-sm text-library-wood/60 mb-8">Last Updated: January 2, 2027</p>
 
         <div className="prose prose-library max-w-none font-serif text-library-wood/90">
           
@@ -15,7 +15,7 @@ const PrivacyPage: React.FC = () => {
             <p className="mb-4">
               The ACA Archive ("we", "our", or "us") is a private family website for tracking book, movie/TV, and music/podcast recommendations 
               and managing our family's annual culture awards. This Privacy Policy explains how we collect, use, and 
-              protect information when you use our website at <a href="https://the-aca-archive.ca" className="text-library-burgundy hover:text-library-burgundy/80">https://the-aca-archive.ca</a>.
+              protect information when you use our website at <a href="https://www.the-aca-archive.ca" className="text-library-burgundy hover:text-library-burgundy/80">https://www.the-aca-archive.ca</a>.
             </p>
           </section>
 
@@ -32,6 +32,11 @@ const PrivacyPage: React.FC = () => {
               <li><strong>Profile picture:</strong> Used for display purposes (if available)</li>
               <li><strong>Google User ID:</strong> Used to link your Google account to your family member profile</li>
             </ul>
+            <p className="mb-4">
+              We use this information only to sign you in and show who you are to other family members. It is 
+              stored with Supabase, our database provider, and is not sold or shared with anyone else. To have 
+              it deleted, contact the website administrator.
+            </p>
 
             <h3 className="text-xl font-semibold text-library-wood mb-3">2. User-Generated Content</h3>
             <p className="mb-4">

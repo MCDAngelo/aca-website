@@ -13,7 +13,7 @@ const TermsPage: React.FC = () => {
           <section className="mb-8">
             <h2 className="text-2xl font-bold text-library-wood mb-4">1. Acceptance of Terms</h2>
             <p className="mb-4">
-              By accessing and using The ACA Archive website at <a href="https://the-aca-archive.ca" className="text-library-burgundy hover:text-library-burgundy/80">https://the-aca-archive.ca</a> (the "Service"), 
+              By accessing and using The ACA Archive website at <a href="https://www.the-aca-archive.ca" className="text-library-burgundy hover:text-library-burgundy/80">https://www.the-aca-archive.ca</a> (the "Service"), 
               you accept and agree to be bound by these Terms of Service ("Terms"). If you do not agree to these Terms, 
               please do not use the Service.
             </p>

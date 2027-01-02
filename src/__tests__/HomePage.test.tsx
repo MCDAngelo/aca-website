@@ -60,3 +60,25 @@ it('shows only released picks, the most recently visible first', async () => {
   expect(screen.getByRole('link', { name: 'View all →' })).toHaveAttribute('href', '/years?year=all');
   expect(screen.getByRole('link', { name: 'Browse by Year' })).toHaveAttribute('href', '/years');
 });
+
+// Google's branding check reads this page signed out, and compares the heading
+// with the app name on its sign-in screen
+it('says what the site is to people who are not signed in', () => {
+  (useAuth as jest.Mock).mockReturnValue({
+    user: null,
+    familyMember: null,
+    isLoading: false,
+    signOut: jest.fn(),
+  });
+  (getRecommendations as jest.Mock).mockResolvedValue([]);
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter>
+        <HomePage />
+      </MemoryRouter>
+    </QueryClientProvider>
+  );
+
+  expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/^ACA Archive$/);
+  expect(screen.getByText(/private family website for our annual culture awards/i)).toBeInTheDocument();
+});
