@@ -243,16 +243,6 @@ export const getRecommendations = async (): Promise<Recommendation[]> => {
   return data || [];
 };
 
-export const getRecommendationsByYear = async (yearId: string): Promise<Recommendation[]> => {
-  const { data, error } = await supabase
-    .from('recommendations')
-    .select(RECOMMENDATION_SELECT)
-    .eq('year_id', yearId)
-    .order('created_at', { ascending: false });
-  if (error) throw error;
-  return data || [];
-};
-
 export const getRecommendationsByMediaItem = async (
   mediaItemId: string
 ): Promise<Recommendation[]> => {

@@ -14,7 +14,6 @@ const AddMediaPage = React.lazy(() => import('./pages/AddMediaPage'));
 const EditMediaPage = React.lazy(() => import('./pages/EditMediaPage'));
 const MediaDetailPage = React.lazy(() => import('./pages/MediaDetailPage'));
 const YearsPage = React.lazy(() => import('./pages/YearsPage'));
-const YearDetailPage = React.lazy(() => import('./pages/YearDetailPage'));
 const LoginPage = React.lazy(() => import('./pages/LoginPage'));
 const AdminPage = React.lazy(() => import('./pages/AdminPage'));
 const AdminImportPage = React.lazy(() => import('./pages/AdminImportPage'));
@@ -97,7 +96,6 @@ const App: React.FC = () => {
                   
                     {/* Other routes */}
                     <Route path="/years" element={<YearsPage />} />
-                    <Route path="/years/:id" element={<YearDetailPage />} />
                     <Route path="/login" element={<LoginPage />} />
                     <Route path="/admin/import" element={<AdminImportPage />} />
                     <Route path="/admin" element={<AdminPage />} />

@@ -85,6 +85,12 @@ describe('the address', () => {
     expect(read('year=2024&year=1900&type=nope&type=music&who=x&who=m2')).toEqual({
       years: ['2024'], types: ['music'], people: ['m2'],
     }));
+  it('drops repeated values', () =>
+    expect(read('year=2025&year=2025&type=book&type=book&who=m1&who=m1')).toEqual({
+      years: ['2025'], types: ['book'], people: ['m1'],
+    }));
+  it('gives no limit when every type and person is unknown', () =>
+    expect(read('type=nope&who=x')).toEqual({ years: ['2025'], types: [], people: [] }));
   it('gives the default year when every year is unknown', () =>
     expect(read('year=1900').years).toEqual(['2025']));
   it('round-trips', () => {

@@ -9,7 +9,6 @@ import { Recommendation } from '../types';
 
 jest.mock('../services/supabaseService', () => ({
   getRecommendations: jest.fn(),
-  getRecommendationsByYear: jest.fn(),
 }));
 jest.mock('../context/AuthContext', () => ({ useAuth: jest.fn() }));
 

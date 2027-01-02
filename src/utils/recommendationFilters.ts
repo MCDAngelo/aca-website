@@ -47,7 +47,8 @@ export const readFilters = (
   years: Year[],
   recs: Recommendation[]
 ): Filters => {
-  const requested = params.getAll('year');
+  const getUnique = (key: string): string[] => Array.from(new Set(params.getAll(key)));
+  const requested = getUnique('year');
   let selectedYears = requested.filter((value) => years.some((y) => y.academic_year === value));
   if (requested.includes(ALL_YEARS)) {
     selectedYears = [];
@@ -58,10 +59,9 @@ export const readFilters = (
 
   return {
     years: selectedYears,
-    types: params
-      .getAll('type')
+    types: getUnique('type')
       .filter((value): value is MediaType => MEDIA_TYPE_TABS.some((tab) => tab.value === value)),
-    people: params.getAll('who').filter((id) => recs.some((r) => r.family_member!.id === id)),
+    people: getUnique('who').filter((id) => recs.some((r) => r.family_member!.id === id)),
   };
 };
 
