@@ -1,7 +1,7 @@
 import React from 'react';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import YearsPage from '../pages/YearsPage';
 import { getRecommendations, getYears, unreleaseYear } from '../services/supabaseService';
 import { useAuth } from '../context/AuthContext';
@@ -81,13 +81,18 @@ const hiddenMusicPickByViewer = rec('h', years[0], ana, 'music', true);
 
 const Address = () => <p data-testid="address">{useLocation().search}</p>;
 
+const Back = () => {
+  const navigate = useNavigate();
+  return <button onClick={() => navigate(-1)}>Back</button>;
+};
+
 const renderRoutes = (at = '/years') => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[at]}>
         <Routes>
-          <Route path="/years" element={<><YearsPage /><Address /></>} />
+          <Route path="/years" element={<><YearsPage /><Address /><Back /></>} />
           <Route path="/login" element={<p>Login page</p>} />
         </Routes>
       </MemoryRouter>
@@ -299,5 +304,50 @@ describe('YearsPage filters', () => {
     fireEvent.click(screen.getByRole('button', { name: 'See 2026' }));
     expect(titles()).toEqual(['Title a']);
     expect(address()).toBe('?year=2026');
+  });
+
+  it('undoes the last filter on Back', async () => {
+    renderPage();
+    await loaded();
+    tick(/^Books/);
+    expect(titles()).toEqual(['Title d', 'Title c']);
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(titles()).toEqual(['Title d', 'Title b', 'Title c']);
+    expect(screen.getByRole('checkbox', { name: /^Books/ })).not.toBeChecked();
+    expect(address()).toBe('');
+  });
+});
+
+describe('YearsPage keyboard focus', () => {
+  // Activate a button the way a keyboard user does: focused, then clicked
+  const press = (name: string) => {
+    const target = screen.getByRole('button', { name });
+    target.focus();
+    fireEvent.click(target);
+  };
+  const count = (text: string) => screen.getByText(text, { selector: 'p' });
+
+  it.each([
+    ['a pill is removed', '/years?year=2025&type=book', 'Remove filter Books', '3 picks', [{ preventScroll: true }]],
+    ['"Clear all" is used', '/years?year=2025&type=book', 'Clear all', '5 picks', [{ preventScroll: true }]],
+    ['"Clear filters" is used', '/years?year=2024&who=m2', 'Clear filters', '5 picks', []],
+    ['"See 2026" is used', '/years', 'See 2026', '1 pick', []],
+  ])('moves to the result count when %s', async (_name, at, name, result, focusArgs) => {
+    renderPage({ at });
+    await loaded();
+    const focus = jest.spyOn(HTMLParagraphElement.prototype, 'focus');
+    press(name);
+    expect(count(result)).toHaveFocus();
+    expect(count(result)).toHaveAttribute('tabindex', '-1');
+    expect(focus.mock.calls).toEqual([focusArgs]);
+  });
+
+  it('stays on a checkbox when it is ticked', async () => {
+    renderPage();
+    await loaded();
+    const books = screen.getByRole('checkbox', { name: /^Books/ });
+    books.focus();
+    fireEvent.click(books);
+    expect(books).toHaveFocus();
   });
 });

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { countPicks, FilterGroup, FilterOptions } from '../utils/recommendationFilters';
 
 const GROUPS: { group: FilterGroup; title: string }[] = [
@@ -22,12 +22,20 @@ export const FilterPanel: React.FC<FilterProps> = ({ options, resultCount, onTog
     (total, { group }) => total + options[group].filter((o) => o.selected).length,
     0
   );
+  const panelRef = useRef<HTMLDivElement>(null);
+  const wasOpen = useRef(false);
+
+  // After closing, brings the top of the panel back so the results start in view
+  useEffect(() => {
+    if (wasOpen.current && !open) panelRef.current?.scrollIntoView();
+    wasOpen.current = open;
+  }, [open]);
 
   return (
-    <div>
+    <div ref={panelRef}>
       <button
         type="button"
-        className={`md:hidden w-full min-h-[44px] rounded-md border-2 border-library-wood text-library-brown font-medium ${FOCUS_RING}`}
+        className={`md:hidden w-full min-h-[44px] rounded-md border-2 border-library-wood text-library-brown font-medium ${open ? 'sticky top-0 z-10 bg-library-cream' : ''} ${FOCUS_RING}`}
         aria-expanded={open}
         onClick={() => setOpen(!open)}
       >
@@ -52,7 +60,11 @@ export const FilterPanel: React.FC<FilterProps> = ({ options, resultCount, onTog
                     aria-label={`${name}, ${countPicks(count)}`}
                   />
                   <span className="min-w-0 flex-1 break-words">{name}</span>
-                  <span className="text-sm text-library-saddle">{count}</span>
+                  <span
+                    className={`text-sm ${count === 0 ? 'text-library-brown' : 'text-library-saddle'}`}
+                  >
+                    {count}
+                  </span>
                 </label>
               );
             })}
@@ -64,17 +76,23 @@ export const FilterPanel: React.FC<FilterProps> = ({ options, resultCount, onTog
 };
 
 // The result count and the ticked choices, each removable.
-export const FilterPills: React.FC<FilterProps & { onClear: () => void }> = ({
-  options,
-  resultCount,
-  onToggle,
-  onClear,
-}) => {
+export const FilterPills: React.FC<
+  FilterProps & { onClear: () => void; countRef?: React.RefObject<HTMLParagraphElement | null> }
+> = ({ options, resultCount, onToggle, onClear, countRef }) => {
+  const ownRef = useRef<HTMLParagraphElement>(null);
+  const ref = countRef ?? ownRef;
+  // A pill or "Clear all" disappears when used, so focus moves to the count beside it
+  const focusCount = () => ref.current?.focus({ preventScroll: true });
   const anyTicked = GROUPS.some(({ group }) => options[group].some((o) => o.selected));
 
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <p className="text-library-saddle mr-2" aria-live="polite">
+      <p
+        ref={ref}
+        tabIndex={-1}
+        className={`text-library-saddle mr-2 rounded ${FOCUS_RING}`}
+        aria-live="polite"
+      >
         {countPicks(resultCount)}
       </p>
       {GROUPS.map(({ group }) =>
@@ -86,7 +104,10 @@ export const FilterPills: React.FC<FilterProps & { onClear: () => void }> = ({
               type="button"
               className={`inline-flex items-center gap-2 min-h-[44px] md:min-h-0 md:py-1 px-3 rounded-full border border-library-wood bg-library-parchment text-sm text-library-brown ${FOCUS_RING}`}
               aria-label={`Remove filter ${label}`}
-              onClick={() => onToggle(group, value)}
+              onClick={() => {
+                focusCount();
+                onToggle(group, value);
+              }}
             >
               {label}
               <span aria-hidden="true">×</span>
@@ -97,7 +118,10 @@ export const FilterPills: React.FC<FilterProps & { onClear: () => void }> = ({
         <button
           type="button"
           className={`min-h-[44px] md:min-h-0 md:py-1 px-2 rounded text-sm text-library-saddle underline ${FOCUS_RING}`}
-          onClick={onClear}
+          onClick={() => {
+            focusCount();
+            onClear();
+          }}
         >
           Clear all
         </button>

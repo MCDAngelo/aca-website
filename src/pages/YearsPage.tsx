@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { getYears } from '../services/supabaseService';
@@ -40,6 +40,7 @@ const YearsPage: React.FC = () => {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const { user, familyMember, isAdmin, isLoading: authLoading } = useAuth();
+  const countRef = useRef<HTMLParagraphElement>(null);
 
   useEffect(() => {
     if (!authLoading && (!user || !familyMember)) navigate('/login');
@@ -96,6 +97,8 @@ const YearsPage: React.FC = () => {
   const toggle = (group: FilterGroup, value: string) =>
     setFilters(toggleFilter(filters, group, value));
   const clearFilters = () => setFilters(NO_FILTERS);
+  // For buttons that disappear when used, so keyboard users keep their place
+  const focusCount = () => countRef.current?.focus();
 
   const emptyMessage = () => {
     if (picksFailed) {
@@ -116,7 +119,14 @@ const YearsPage: React.FC = () => {
     }
     return (
       <Message title="No picks match these filters">
-        <Button variant="outline" className="min-h-[44px]" onClick={clearFilters}>
+        <Button
+          variant="outline"
+          className="min-h-[44px]"
+          onClick={() => {
+            focusCount();
+            clearFilters();
+          }}
+        >
           Clear filters
         </Button>
       </Message>
@@ -176,7 +186,10 @@ const YearsPage: React.FC = () => {
                 <Button
                   variant="outline"
                   className="min-h-[44px]"
-                  onClick={() => setFilters({ ...NO_FILTERS, years: [earlyReleases.year] })}
+                  onClick={() => {
+                    focusCount();
+                    setFilters({ ...NO_FILTERS, years: [earlyReleases.year] });
+                  }}
                 >
                   See {earlyReleases.year}
                 </Button>
@@ -190,6 +203,7 @@ const YearsPage: React.FC = () => {
                   resultCount={shown.length}
                   onToggle={toggle}
                   onClear={clearFilters}
+                  countRef={countRef}
                 />
               </div>
             )}

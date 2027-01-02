@@ -19,8 +19,12 @@ const nothingTicked: FilterOptions = {
 
 const onToggle = jest.fn();
 const onClear = jest.fn();
+const scrollIntoView = jest.fn();
 
 beforeEach(() => {
+  // jsdom has no scrollIntoView
+  window.HTMLElement.prototype.scrollIntoView = scrollIntoView;
+  scrollIntoView.mockReset();
   onToggle.mockClear();
   onClear.mockClear();
 });
@@ -50,6 +54,45 @@ it('opens and closes on phones', () => {
   expect(screen.getByRole('button', { name: 'Show 3 picks' })).toHaveAttribute('aria-expanded', 'true');
   fireEvent.click(toggle);
   expect(toggle).toHaveAttribute('aria-expanded', 'false');
+});
+
+it('hides the choices on phones while closed', () => {
+  renderPanel();
+  // The wrapper around the fieldsets
+  const choices = screen.getByRole('group', { name: 'Year' }).parentElement;
+  expect(choices).toHaveClass('hidden', 'md:block');
+  fireEvent.click(screen.getByRole('button', { name: 'Filters (1)' }));
+  expect(choices).not.toHaveClass('hidden');
+  expect(choices).not.toHaveClass('md:block');
+});
+
+it('keeps the button in reach while open, and scrolls back to it on closing', () => {
+  renderPanel();
+  const toggle = screen.getByRole('button', { name: 'Filters (1)' });
+  expect(toggle).not.toHaveClass('sticky');
+  expect(scrollIntoView).not.toHaveBeenCalled();
+
+  toggle.focus();
+  fireEvent.click(toggle);
+  expect(toggle).toHaveClass('sticky', 'top-0', 'z-10', 'bg-library-cream', 'md:hidden');
+  expect(scrollIntoView).not.toHaveBeenCalled();
+
+  const choices = screen.getByRole('group', { name: 'Year' }).parentElement;
+  let collapsedWhenScrolled = false;
+  scrollIntoView.mockImplementation(() => {
+    collapsedWhenScrolled = !!choices?.classList.contains('hidden');
+  });
+  fireEvent.click(toggle);
+  expect(scrollIntoView).toHaveBeenCalledTimes(1);
+  expect(scrollIntoView.mock.instances[0]).toBe(toggle.parentElement);
+  expect(collapsedWhenScrolled).toBe(true);
+  expect(toggle).toHaveFocus();
+});
+
+it('dims a choice with no picks but keeps its count readable', () => {
+  renderPanel();
+  expect(screen.getByText('0')).toHaveClass('text-library-brown');
+  expect(screen.getByText('3')).toHaveClass('text-library-saddle');
 });
 
 it('removes one filter or all of them', () => {
