@@ -46,11 +46,12 @@ const HomePage: React.FC = () => {
           )}
           
           <h1 className="font-serif text-3xl md:text-4xl lg:text-5xl text-library-cream mb-4 tracking-wide">
-            A Family Book Archive
+            ACA Archive
           </h1>
           
           <p className="text-library-cream/90 text-lg md:text-xl max-w-2xl mx-auto mb-8">
-            Preserving our annual book recommendations, one story at a time.
+            A private family website for our annual culture awards. Family members sign in to
+            record and browse recommendations for books, film, TV, music and podcasts.
           </p>
           
           {/* Decorative divider */}
