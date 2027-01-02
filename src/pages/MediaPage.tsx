@@ -5,15 +5,12 @@ import { getMediaItems } from '../services/supabaseService';
 import MediaCard from '../components/MediaCard';
 import Button from '../components/Button';
 import { useAuth } from '../context/AuthContext';
+import { MEDIA_TYPE_TABS } from '../utils/mediaLabels';
 import { MediaType } from '../types';
 
 const TABS: { label: string; value: MediaType | 'all' }[] = [
   { label: 'All', value: 'all' },
-  { label: 'Books', value: 'book' },
-  { label: 'Films & TV', value: 'film_tv' },
-  { label: 'Music', value: 'music' },
-  { label: 'Podcasts', value: 'podcast' },
-  { label: 'Other', value: 'generic' },
+  ...MEDIA_TYPE_TABS,
 ];
 
 const MediaPage: React.FC = () => {

@@ -159,7 +159,7 @@ The script also closes website access to the old `books` table, if you still hav
 
 Merge the `feature/hidden-picks` branch into `main` and deploy the way you normally do (or ask Claude to help).
 
-**You should see:** open **Years** → **2026**. Under the heading it says "Picks for this year are hidden until they're released. Only you can see your own hidden picks." You may need to refresh the page.
+**You should see:** open **Years** and tick only **2026** (on a phone, tap **Filters** first). Above the picks it says "Picks for this year are hidden until they're released. Only you can see your own hidden picks." You may need to refresh the page.
 
 ## 5. Try it with two family accounts
 
@@ -167,7 +167,7 @@ Use two different browsers (or one normal and one private window), each signed i
 
 1. **Account A:** **Add to Collection**, save a test title. On its page, in the recommendation form, leave the year on 2026. You should see "This pick will stay hidden until you or an admin releases it." Press **Save**.
 2. **Account A:** the pick shows a **Hidden** badge and a **Release** button.
-3. **Account B:** refresh. The title is not in **Collection**, and the pick is not under **Years** → **2026**.
+3. **Account B:** refresh. The title is not in **Collection**, and the pick is not listed when you open **Years** and tick only **2026**.
 4. **Account A:** press **Release**.
 5. **Account B:** refresh. Both the title and the pick now appear.
 6. **Account A:** press **Hide again**.
@@ -183,11 +183,11 @@ If account B ever sees something that should be hidden, stop and tell Claude wha
 
 ## 6. Release day
 
-**Anyone can release their own early:** **Years** → **2026** → **Release** beside a pick, or **Release all mine** at the top. The **Release** button is also on the title's page. **Hide again** undoes it until the whole year is released.
+**Anyone can release their own early:** open **Years**, tick only **2026**, then press **Release** beside a pick, or **Release all mine** above the picks. The **Release** button is also on the title's page. **Hide again** undoes it until the whole year is released.
 
 **To reveal everything at once:**
 
-1. An admin opens **Years** → **2026** and presses **Release all picks**, then confirms.
+1. An admin opens **Years**, ticks only **2026**, presses **Release all picks** above the picks, then confirms.
 2. Everyone else refreshes their page. The site does not update by itself.
 
 Picks added to 2026 after this are visible straight away.

@@ -10,7 +10,7 @@ interface MediaCardProps {
   showLink?: boolean;
 }
 
-const MEDIA_TYPE_BADGE_CLASSES: Record<MediaType, string> = {
+export const MEDIA_TYPE_BADGE_CLASSES: Record<MediaType, string> = {
   book: 'bg-library-teal/20 text-library-teal',
   film_tv: 'bg-library-gold/20 text-library-brown',
   music: 'bg-purple-100 text-purple-700',

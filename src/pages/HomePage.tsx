@@ -98,7 +98,7 @@ const HomePage: React.FC = () => {
           <div className="vintage-card rounded-lg p-8">
             <div className="flex justify-between items-center mb-6">
               <h2 className="font-serif text-2xl text-library-brown">Latest Recommendations</h2>
-              <Link to="/years" className="text-library-teal hover:text-library-saddle transition-colors">
+              <Link to="/years?year=all" className="text-library-teal hover:text-library-saddle transition-colors">
                 View all →
               </Link>
             </div>

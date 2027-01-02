@@ -8,6 +8,15 @@ export const MEDIA_TYPE_LABELS: Record<MediaType, string> = {
   generic: 'Other',
 };
 
+// The plural names used to browse by type, in tab order.
+export const MEDIA_TYPE_TABS: { value: MediaType; label: string }[] = [
+  { value: 'book', label: 'Books' },
+  { value: 'film_tv', label: 'Films & TV' },
+  { value: 'music', label: 'Music' },
+  { value: 'podcast', label: 'Podcasts' },
+  { value: 'generic', label: 'Other' },
+];
+
 // Tells an album apart from a song in search results; null for anything else.
 export const getMusicKindLabel = (metadata: ItemMetadata | undefined): string | null => {
   if (!isMusicMetadata(metadata) || !metadata.music_kind) return null;

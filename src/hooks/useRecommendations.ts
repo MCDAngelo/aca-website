@@ -1,12 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
-import { getRecommendationsByYear, getRecommendations } from '../services/supabaseService';
+import { getRecommendations } from '../services/supabaseService';
 
-export const useRecommendations = (yearId?: string) => {
+export const useRecommendations = ({ enabled = true } = {}) => {
   const { data, isLoading, error, refetch } = useQuery({
-    queryKey: ['recommendations', yearId],
-    queryFn: () => yearId 
-      ? getRecommendationsByYear(yearId)
-      : getRecommendations(),
+    // Kept apart from the admin page's ['recommendations']
+    queryKey: ['recommendations', 'all'],
+    queryFn: getRecommendations,
+    enabled,
   });
 
   return {
@@ -17,4 +17,4 @@ export const useRecommendations = (yearId?: string) => {
   };
 };
 
-export default useRecommendations; 
+export default useRecommendations;

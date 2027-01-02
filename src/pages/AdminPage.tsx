@@ -126,7 +126,7 @@ const AdminPage: React.FC = () => {
       count: recommendations.length,
       description: 'Track book recommendations by year',
       actions: [
-        { label: 'View All', href: '/years' },
+        { label: 'View All', href: '/years?year=all' },
       ],
       comingSoon: 'Manage via book detail pages for now',
     },
